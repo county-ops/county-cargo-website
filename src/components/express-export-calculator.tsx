@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SearchableCountrySelect } from '@/components/searchable-country-select';
 import { SHIP_COUNTY_CARGO_QUOTE_URL } from '@/lib/constants';
+import { CANADA_VALUE_EXPORT_CITIES } from '@/lib/central-pricing';
 
 interface ServiceEstimate {
   serviceType: string;
@@ -99,6 +100,7 @@ export function ExpressExportCalculator({
 }: ExpressExportCalculatorProps) {
   const [origin, setOrigin] = useState<'Lagos' | 'Abuja'>(initialOrigin);
   const [destination, setDestination] = useState<string>(initialDestination);
+  const [canadaCity, setCanadaCity] = useState<string>('Ontario');
   const [selectedService, setSelectedService] = useState<string>('all');
   const [weight, setWeight] = useState<string>(String(initialWeight));
 
@@ -191,6 +193,7 @@ export function ExpressExportCalculator({
         body: JSON.stringify({
           origin,
           destinationCountry: destination,
+          destinationCity: destination === 'Canada' ? canadaCity : '',
           weight: numWeight,
           length: l > 0 ? l : undefined,
           width: w > 0 ? w : undefined,
@@ -226,7 +229,7 @@ export function ExpressExportCalculator({
     }, 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [origin, destination, weight, showDimensions, length, width, height]);
+  }, [origin, destination, canadaCity, weight, showDimensions, length, width, height]);
 
   const formatMoney = (amount: number, currency: string) => {
     const sym = currency === 'GBP' ? '£' : currency === 'USD' ? '$' : '₦';
@@ -253,7 +256,7 @@ export function ExpressExportCalculator({
       <div className="bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-slate-200/90 p-6 sm:p-8">
         {/* Form Inputs Grid (Haulam sequence: From, To, Weight + full-width Calculate Quote button) */}
         <form onSubmit={handleCalculate} className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-end text-left">
+          <div className={`grid grid-cols-1 ${destination === "Canada" ? "md:grid-cols-4" : "md:grid-cols-3"} gap-5 items-end text-left`}>
             {/* 1. "From" Origin Location */}
             <div className="space-y-2">
               <Label
@@ -295,6 +298,27 @@ export function ExpressExportCalculator({
                 disabled={countriesLoading}
               />
             </div>
+
+            {/* 2b. Canada City Selector */}
+            {destination === 'Canada' && (
+              <div className="space-y-2">
+                <Label htmlFor="eec-canada-city" className="text-sm font-semibold text-slate-900">
+                  Select City (Canada)
+                </Label>
+                <select
+                  id="eec-canada-city"
+                  value={canadaCity}
+                  onChange={(e) => setCanadaCity(e.target.value)}
+                  className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-lg text-slate-900 font-medium text-sm focus:ring-2 focus:ring-primary focus:border-primary transition-all cursor-pointer"
+                >
+                  {CANADA_VALUE_EXPORT_CITIES.map((city) => (
+                    <option key={city.id} value={city.id}>
+                      {city.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* 3. Weight in Kilograms */}
             <div className="space-y-2">

@@ -29,7 +29,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { origin, destinationCountry, weight, length, width, height } = body;
+    const { origin, destinationCountry, destinationCity, weight, length, width, height } = body;
 
     const validOrigins = ['Lagos', 'Abuja'];
     const originLocation =
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       originCountry: 'Nigeria',
       originCity,
       destinationCountry,
-      destinationCity: '',
+      destinationCity: destinationCity || '',
       weight: numWeight,
       length: length ? Number(length) : undefined,
       width: width ? Number(width) : undefined,
