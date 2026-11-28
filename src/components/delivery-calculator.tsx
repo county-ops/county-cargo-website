@@ -8,7 +8,7 @@ import { electronicsPrices, nigerianShippingRates } from '@/lib/pricing-data';
 
 export function DeliveryCalculator() {
   const [selectedState, setSelectedState] = useState('');
-  const [weight, setWeight] = useState(1);
+  const [weight, setWeight] = useState(0);
   const [deliveryResult, setDeliveryResult] = useState<string | null>(null);
 
   const handleCalculate = () => {

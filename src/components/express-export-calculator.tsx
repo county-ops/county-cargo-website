@@ -95,7 +95,7 @@ interface ExpressExportCalculatorProps {
 export function ExpressExportCalculator({
   initialOrigin = 'Lagos',
   initialDestination = 'United States',
-  initialWeight = 25,
+  initialWeight = 0,
 }: ExpressExportCalculatorProps) {
   const [origin, setOrigin] = useState<'Lagos' | 'Abuja'>(initialOrigin);
   const [destination, setDestination] = useState<string>(initialDestination);
@@ -217,7 +217,10 @@ export function ExpressExportCalculator({
   // Run calculation automatically when inputs change
   useEffect(() => {
     const numWeight = parseFloat(weight);
-    if (isNaN(numWeight) || numWeight <= 0 || !destination) return;
+    if (isNaN(numWeight) || numWeight <= 0 || !destination) {
+      setQuoteResult(null);
+      return;
+    }
     const timer = setTimeout(() => {
       handleCalculate();
     }, 250);
@@ -302,11 +305,13 @@ export function ExpressExportCalculator({
                 <Input
                   id={weightInputId}
                   type="number"
-                  min="0.5"
+                  min="0"
                   step="0.01"
                   value={weight}
                   onChange={(e) => setWeight(e.target.value)}
-                  placeholder="25"
+                  onFocus={() => { if (weight === '0') setWeight(''); }}
+                  onBlur={() => { const v = parseFloat(weight); if (isNaN(v) || v < 0) setWeight('0'); }}
+                  placeholder="0"
                   className="h-11 flex-1 text-sm font-semibold text-slate-900 rounded-lg bg-white border-slate-300 focus-visible:ring-primary"
                   required
                 />

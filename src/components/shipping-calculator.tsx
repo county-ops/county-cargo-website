@@ -54,7 +54,7 @@ export function ShippingCalculator({
         defaultFromCity={defaultFromCity}
         defaultToCountry={defaultToCountry}
         defaultToCity={defaultToCity}
-        defaultWeight={defaultOrigin.startsWith('NG') ? 25 : 10}
+        defaultWeight={0}
         title={title}
         description={subtitle}
       />

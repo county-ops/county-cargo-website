@@ -10,7 +10,7 @@ export function UkNigeriaQuoteForm() {
       defaultFromCity="London Heathrow Depot"
       defaultToCountry="Nigeria"
       defaultToCity="Lagos"
-      defaultWeight={5}
+      defaultWeight={0}
       title="UK to Nigeria Shipping Calculator"
       description="Calculate live air freight and express rates from our London and Liverpool depots to Nigeria."
     />

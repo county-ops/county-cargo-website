@@ -348,7 +348,7 @@ export default function ExpressNigeriaToCanadaAustraliaGermanyPage() {
                 <ExpressExportCalculator
                   initialOrigin="Lagos"
                   initialDestination="Canada"
-                  initialWeight={5}
+                  initialWeight={0}
                 />
               </div>
             </div>

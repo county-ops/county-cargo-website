@@ -183,7 +183,7 @@ function resolveInitialState(props: CentralQuotationFormProps) {
 
 export function CentralQuotationForm(props: CentralQuotationFormProps) {
   const {
-    defaultWeight = 25,
+    defaultWeight = 0,
     showDimensionsByDefault = false,
     compact = false,
     title = 'Instant Shipping Cost Calculator',
@@ -400,7 +400,11 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
   // Automatically calculate initial quote and recalculate when inputs change
   useEffect(() => {
     const parsedWeight = parseFloat(weightInput);
-    if (isNaN(parsedWeight) || parsedWeight <= 0) return;
+    if (isNaN(parsedWeight) || parsedWeight <= 0) {
+      setQuoteData(null);
+      if (onEstimateChange) onEstimateChange(0);
+      return;
+    }
     const timer = setTimeout(() => {
       calculateQuote();
     }, 250);
@@ -512,18 +516,21 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
                 <input
                   id="calc-weight"
                   type="number"
-                  min="0.5"
+                  min="0"
                   step="0.01"
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
+                  onFocus={() => {
+                    if (weightInput === '0') setWeightInput('');
+                  }}
                   onBlur={() => {
                     const val = parseFloat(weightInput);
-                    if (isNaN(val) || val <= 0) {
-                      setWeightInput('1');
+                    if (isNaN(val) || val < 0) {
+                      setWeightInput('0');
                     }
                   }}
                   className="h-11 flex-1 min-w-0 px-3.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:ring-2 focus:ring-primary focus:border-primary focus:outline-none"
-                  placeholder="e.g., 25"
+                  placeholder="0"
                   required
                 />
                 <div className="flex items-center justify-center px-4 h-11 border border-slate-200 rounded-lg bg-slate-100 text-slate-700 font-semibold text-sm shrink-0">

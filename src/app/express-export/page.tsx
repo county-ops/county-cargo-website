@@ -284,7 +284,7 @@ export default function ExpressExportPage() {
               <ExpressExportCalculator
                 initialOrigin="Abuja"
                 initialDestination="United States"
-                initialWeight={16}
+                initialWeight={0}
               />
             </div>
           </div>
