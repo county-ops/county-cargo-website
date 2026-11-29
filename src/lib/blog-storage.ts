@@ -41,8 +41,17 @@ export async function getAllBlogPosts(): Promise<BlogPost[]> {
       isCustom: false,
     }));
 
-  // Newly published custom posts in Firestore appear at the top
-  return [...custom, ...standard];
+  // Sort combined catalogue newest-first by publicationDate (falling back to createdAt)
+  // so both newly published Firestore posts and newly added editorial guides appear at the top
+  const getPostTimestamp = (p: BlogPost): number => {
+    const pub = p.publicationDate ? Date.parse(p.publicationDate) : NaN;
+    if (!Number.isNaN(pub)) return pub;
+    const created = p.createdAt ? Date.parse(p.createdAt) : NaN;
+    if (!Number.isNaN(created)) return created;
+    return 0;
+  };
+
+  return [...custom, ...standard].sort((a, b) => getPostTimestamp(b) - getPostTimestamp(a));
 }
 
 /**
