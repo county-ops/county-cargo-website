@@ -14,7 +14,7 @@ export function UsNigeriaQuoteForm({
       defaultFromCity="US Warehouse (Irving, TX)"
       defaultToCountry="Nigeria"
       defaultToCity="Lagos"
-      defaultWeight={10}
+      defaultWeight={0}
       title="USA to Nigeria Shipping Calculator"
       description="Calculate live air cargo rates from our Irving, Texas warehouse to Lagos, Abuja, and nationwide Nigeria."
       onEstimateChange={(est) => {

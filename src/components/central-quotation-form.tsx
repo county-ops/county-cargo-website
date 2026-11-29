@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  CANADA_VALUE_EXPORT_CITIES,
   DEFAULT_EXPORT_DESTINATIONS,
   ShipQuoteApiResponse,
   ShipQuoteEstimate,
@@ -183,7 +184,7 @@ function resolveInitialState(props: CentralQuotationFormProps) {
 
 export function CentralQuotationForm(props: CentralQuotationFormProps) {
   const {
-    defaultWeight = 25,
+    defaultWeight = 0,
     showDimensionsByDefault = false,
     compact = false,
     title = 'Instant Shipping Cost Calculator',
@@ -195,6 +196,7 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
 
   const [originId, setOriginId] = useState<string>(initial.originId);
   const [destination, setDestination] = useState<string>(initial.destination);
+  const [canadaCity, setCanadaCity] = useState<string>("Ontario");
   const [serviceFilter, setServiceFilter] = useState<string>(initial.serviceFilter);
   const [weightInput, setWeightInput] = useState<string>(String(defaultWeight));
 
@@ -339,7 +341,9 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
       const destCity =
         isUkOrigin || isUsOrigin
           ? NIGERIA_DESTINATIONS.find((d) => d.id === destination)?.city || 'Lagos'
-          : '';
+          : destination === 'Canada'
+            ? canadaCity
+            : '';
 
       setLoading(true);
       try {
@@ -392,6 +396,7 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
       isUkOrigin,
       isUsOrigin,
       destination,
+      canadaCity,
       selectedOrigin,
       onEstimateChange,
     ]
@@ -400,12 +405,16 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
   // Automatically calculate initial quote and recalculate when inputs change
   useEffect(() => {
     const parsedWeight = parseFloat(weightInput);
-    if (isNaN(parsedWeight) || parsedWeight <= 0) return;
+    if (isNaN(parsedWeight) || parsedWeight <= 0) {
+      setQuoteData(null);
+      if (onEstimateChange) onEstimateChange(0);
+      return;
+    }
     const timer = setTimeout(() => {
       calculateQuote();
     }, 250);
     return () => clearTimeout(timer);
-  }, [originId, destination, weightInput, showDimensions, lengthInput, widthInput, heightInput, dimensionUnit, calculateQuote]);
+  }, [originId, destination, canadaCity, weightInput, showDimensions, lengthInput, widthInput, heightInput, dimensionUnit, calculateQuote]);
 
   const displayedEstimates: ShipQuoteEstimate[] = React.useMemo(() => {
     if (!quoteData?.estimates) return [];
@@ -443,7 +452,7 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
       <div className="bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-slate-200/90 p-6 sm:p-8">
         {/* Form Controls (Haulam layout & sequence: From, To, Weight + full-width Calculate Quote button) */}
         <form onSubmit={calculateQuote} className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-end text-left">
+          <div className={`grid grid-cols-1 ${!isUkOrigin && !isUsOrigin && destination === "Canada" ? "md:grid-cols-4" : "md:grid-cols-3"} gap-5 items-end text-left`}>
             {/* 1. From */}
             <div className="space-y-2">
               <Label htmlFor="calc-origin" className="text-sm font-semibold text-slate-900">
@@ -503,6 +512,27 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
               </select>
             </div>
 
+            {/* 2b. Canada City Selector */}
+            {!isUkOrigin && !isUsOrigin && destination === 'Canada' && (
+              <div className="space-y-2">
+                <Label htmlFor="calc-canada-city" className="text-sm font-semibold text-slate-900">
+                  Select City (Canada)
+                </Label>
+                <select
+                  id="calc-canada-city"
+                  value={canadaCity}
+                  onChange={(e) => setCanadaCity(e.target.value)}
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-sm font-medium shadow-xs focus:ring-2 focus:ring-primary focus:border-primary focus:outline-none transition-all"
+                >
+                  {CANADA_VALUE_EXPORT_CITIES.map((city) => (
+                    <option key={city.id} value={city.id}>
+                      {city.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* 3. Weight */}
             <div className="space-y-2">
               <Label htmlFor="calc-weight" className="text-sm font-semibold text-slate-900">
@@ -512,18 +542,21 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
                 <input
                   id="calc-weight"
                   type="number"
-                  min="0.5"
+                  min="0"
                   step="0.01"
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
+                  onFocus={() => {
+                    if (weightInput === '0') setWeightInput('');
+                  }}
                   onBlur={() => {
                     const val = parseFloat(weightInput);
-                    if (isNaN(val) || val <= 0) {
-                      setWeightInput('1');
+                    if (isNaN(val) || val < 0) {
+                      setWeightInput('0');
                     }
                   }}
                   className="h-11 flex-1 min-w-0 px-3.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:ring-2 focus:ring-primary focus:border-primary focus:outline-none"
-                  placeholder="e.g., 25"
+                  placeholder="0"
                   required
                 />
                 <div className="flex items-center justify-center px-4 h-11 border border-slate-200 rounded-lg bg-slate-100 text-slate-700 font-semibold text-sm shrink-0">
@@ -532,6 +565,42 @@ export function CentralQuotationForm(props: CentralQuotationFormProps) {
               </div>
             </div>
           </div>
+
+          {/* Canada City & Value Export Price Pills */}
+          {!isUkOrigin && !isUsOrigin && destination === 'Canada' && (
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-left space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  Canada Value Export City Rates (Min 10 kg)
+                </span>
+                <span className="text-xs font-bold text-[#dc2626]">
+                  Selected: {canadaCity} — ₦{(CANADA_VALUE_EXPORT_CITIES.find((c) => c.id === canadaCity)?.rate || 15300).toLocaleString()}/kg
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {CANADA_VALUE_EXPORT_CITIES.map((city) => {
+                  const isSelected = canadaCity === city.id;
+                  return (
+                    <button
+                      key={city.id}
+                      type="button"
+                      onClick={() => setCanadaCity(city.id)}
+                      className={`px-3 py-2 rounded-lg border text-left transition-all text-xs flex flex-col justify-between ${
+                        isSelected
+                          ? 'bg-[#dc2626] text-white border-[#dc2626] shadow-xs font-bold'
+                          : 'bg-white text-slate-800 border-slate-200 hover:border-[#dc2626]/50 font-medium'
+                      }`}
+                    >
+                      <span className="truncate">{city.id}</span>
+                      <span className={isSelected ? 'text-white/95 font-extrabold' : 'text-[#dc2626] font-bold'}>
+                        ₦{city.rate.toLocaleString()}/kg
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Optional Volumetric Weight Dimensions Toggle */}
           <div>

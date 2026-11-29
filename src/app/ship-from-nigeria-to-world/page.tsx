@@ -292,7 +292,7 @@ export default function ShipFromNigeriaToWorldPage() {
               defaultFromCountry="Nigeria"
               defaultFromCity="Lagos"
               defaultToCountry="United States"
-              defaultWeight={25}
+              defaultWeight={0}
               title="Calculate Worldwide Export Rates from Nigeria"
               description="Select Lagos or Abuja hub, choose from 200+ destination countries, and calculate live Value Export and Express rates."
             />

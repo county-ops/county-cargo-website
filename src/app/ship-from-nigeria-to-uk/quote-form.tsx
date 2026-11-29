@@ -9,7 +9,7 @@ export function NigeriaUkQuoteForm() {
       defaultFromCountry="Nigeria"
       defaultFromCity="Lagos"
       defaultToCountry="United Kingdom"
-      defaultWeight={25}
+      defaultWeight={0}
       compact
       title="Nigeria to UK Shipping Calculator"
       description="Calculate live rates from Lagos or Abuja to the United Kingdom."

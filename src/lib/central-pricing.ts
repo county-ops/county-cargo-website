@@ -253,8 +253,19 @@ export const DESTINATION_CITIES: Record<string, string[]> = {
   Nigeria: ['Lagos', 'Abuja', 'Port Harcourt', 'Ibadan', 'Kano', 'Kaduna', 'Enugu', 'Benin City', 'Warri', 'Calabar', 'Other States'],
   'United Kingdom': ['London', 'Liverpool', 'Manchester', 'Birmingham', 'Leeds', 'Newcastle', 'Glasgow', 'Nationwide UK'],
   'United States': ['Houston', 'Dallas', 'Atlanta', 'New York', 'Chicago', 'Maryland', 'Washington DC', 'Los Angeles', 'Nationwide USA'],
-  Canada: ['Toronto', 'Calgary', 'Vancouver', 'Ottawa', 'Montreal', 'Edmonton'],
+  Canada: ['Ontario', 'Calgary', 'Toronto', 'Montreal', 'British Colombia', 'Edmonton', 'Vancouver', 'Saskatchewan'],
 };
+
+export const CANADA_VALUE_EXPORT_CITIES = [
+  { id: 'Ontario', label: 'Ontario — ₦15,300/kg', rate: 15300 },
+  { id: 'Calgary', label: 'Calgary — ₦15,200/kg', rate: 15200 },
+  { id: 'Toronto', label: 'Toronto — ₦15,300/kg', rate: 15300 },
+  { id: 'Montreal', label: 'Montreal — ₦15,900/kg', rate: 15900 },
+  { id: 'British Colombia', label: 'British Colombia — ₦19,100/kg', rate: 19100 },
+  { id: 'Edmonton', label: 'Edmonton — ₦15,300/kg', rate: 15300 },
+  { id: 'Vancouver', label: 'Vancouver — ₦15,500/kg', rate: 15500 },
+  { id: 'Saskatchewan', label: 'Saskatchewan — ₦19,100/kg', rate: 19100 },
+];
 
 /**
  * Builds the "Continue to Book" URL on Ship County Cargo carrying all quote details
@@ -956,14 +967,20 @@ async function calculateFallbackShipQuote(params: {
         '15% additional tarrif on declared value applies',
       ];
     } else if (isCanadaDest) {
-      valueRate = isAbuja ? 15500 : 14500;
-      valueDelivery = '10-15 business days';
-      valueDescription = 'Affordable shipping to Canada.';
-      valueCustomsNote = 'Zero customs fees for receiver';
+      const cityLower = (destinationCity || '').toLowerCase();
+      const matchedCanadaCity =
+        CANADA_VALUE_EXPORT_CITIES.find((c) => cityLower.includes(c.id.toLowerCase())) ||
+        (cityLower.includes('british columbia')
+          ? { id: 'British Colombia', label: 'British Colombia — ₦19,100/kg', rate: 19100 }
+          : CANADA_VALUE_EXPORT_CITIES[0]);
+      valueRate = matchedCanadaCity.rate;
+      valueDelivery = '10-15 working days';
+      valueDescription = `Consolidated air cargo to ${matchedCanadaCity.id}, Canada (₦${valueRate.toLocaleString()}/kg)`;
+      valueCustomsNote = 'Additional customs fees may apply';
       valueFeatures = [
-        'Delivery in 10-15 business days',
+        'Delivery in 10-15 working days',
+        `Destination: ${matchedCanadaCity.id}, Canada (₦${valueRate.toLocaleString()}/kg)`,
         'Doorstep delivery across Canada',
-        'Zero customs fees for receiver',
         '10kg minimum billable weight',
       ];
     } else {
@@ -979,7 +996,7 @@ async function calculateFallbackShipQuote(params: {
     if (isUkDest || isUsDest || isCanadaDest) {
       estimates.push({
         serviceType: 'valueExport',
-        serviceName: 'Value Export',
+        serviceName: isCanadaDest ? `Value Export (${(CANADA_VALUE_EXPORT_CITIES.find((c) => (destinationCity || '').toLowerCase().includes(c.id.toLowerCase())) || CANADA_VALUE_EXPORT_CITIES[0]).id})` : 'Value Export',
         estimate: valueEstimate,
         baseCost: valueBaseCost,
         additionalCharges: [{ name: '15% Additional Tarrif', amount: 0 }],
