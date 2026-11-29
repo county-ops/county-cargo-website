@@ -112,7 +112,13 @@ export async function createNewBlogPost(
   }
 
   const url = `/blog/${cleanSlug}`;
-  const trimmedSlotId = (input.slotId || '').trim();
+  const rawSlotId =
+    typeof input.slotId === 'string'
+      ? input.slotId
+      : input.slotId != null
+        ? String(input.slotId)
+        : '';
+  const trimmedSlotId = rawSlotId.trim().replace(/\//g, '-');
 
   // Enforce unique slug against static core guides when running automated slot publishing
   if (trimmedSlotId) {
