@@ -1,0 +1,62 @@
+name: Daily Evening Nigeria to Canada & USA SEO Blog Publisher
+
+on:
+  schedule:
+    # Runs automatically every evening at 19:30 UTC (7:30 PM GMT / 8:30 PM BST Europe/London)
+    - cron: '30 19 * * *'
+
+  workflow_dispatch:
+    inputs:
+      route:
+        description: 'Destination route to publish (both = 1 Canada + 1 USA post, canada = Canada only, usa = USA only)'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - 'both'
+          - 'canada'
+          - 'usa'
+      target_date:
+        description: 'Target Date Override (YYYY-MM-DD) - Leave blank for today'
+        required: false
+        default: ''
+
+jobs:
+  publish-evening-seo-blogs:
+    name: Publish Daily Evening Canada & USA Cargo Guides
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci --prefer-offline
+
+      - name: Publish Daily Evening Canada & USA SEO Articles
+        env:
+          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SITE_URL: 'https://countycargo.com'
+        run: |
+          ROUTE_INPUT="${{ github.event.inputs.route }}"
+          if [ -z "$ROUTE_INPUT" ]; then
+            ROUTE_INPUT="both"
+          fi
+          DATE_INPUT="${{ github.event.inputs.target_date }}"
+
+          CMD="node scripts/daily-evening-canada-usa-publisher.js --route=$ROUTE_INPUT"
+          if [ -n "$DATE_INPUT" ]; then
+            CMD="$CMD --date=$DATE_INPUT"
+          fi
+
+          echo "Executing evening publishing command: $CMD"
+          $CMD

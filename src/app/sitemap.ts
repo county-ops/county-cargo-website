@@ -1,6 +1,9 @@
 import { MetadataRoute } from 'next';
+import { getCustomBlogPosts } from '@/lib/blog-storage';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = 'force-dynamic';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://countycargo.com';
   const lastModDate = new Date('2026-09-19T00:00:00Z');
 
@@ -186,6 +189,30 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/blog/shipping-barrels-from-us-to-nigeria',
   ].map((route) => ({ route, priority: 0.8, changeFrequency: 'monthly' as const }));
 
+  const staticRouteSet = new Set(blogPosts.map((b) => b.route));
+  let dynamicBlogEntries: MetadataRoute.Sitemap = [];
+  try {
+    const customPosts = await getCustomBlogPosts();
+    dynamicBlogEntries = customPosts
+      .filter((p) => p.url && p.url.startsWith('/blog/') && !staticRouteSet.has(p.url))
+      .map((p) => {
+        const parsedDate = p.publicationDate
+          ? new Date(p.publicationDate)
+          : p.createdAt
+            ? new Date(p.createdAt)
+            : lastModDate;
+        const validLastMod = Number.isNaN(parsedDate.getTime()) ? lastModDate : parsedDate;
+        return {
+          url: `${baseUrl}${p.url}`,
+          lastModified: validLastMod,
+          changeFrequency: 'weekly' as const,
+          priority: 0.85,
+        };
+      });
+  } catch (err) {
+    console.error('Failed to include custom Firestore posts in sitemap, serving static routes:', err);
+  }
+
   const allPages = [
     ...homePage,
     ...pillarPages,
@@ -197,10 +224,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...blogPosts,
   ];
 
-  return allPages.map(({ route, priority, changeFrequency }) => ({
-    url: `${baseUrl}${route}`,
-    lastModified: lastModDate,
-    changeFrequency,
-    priority,
-  }));
+  return [
+    ...allPages.map(({ route, priority, changeFrequency }) => ({
+      url: `${baseUrl}${route}`,
+      lastModified: lastModDate,
+      changeFrequency,
+      priority,
+    })),
+    ...dynamicBlogEntries,
+  ];
 }
