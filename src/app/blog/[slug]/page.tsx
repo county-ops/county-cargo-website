@@ -34,14 +34,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   if (!post) {
     return {
-      title: 'Blog Post Not Found | County Cargo',
+      title: 'Blog Post Not Found',
     };
   }
 
   const canonicalUrl = `https://countycargo.com/blog/${slug}`;
 
   return {
-    title: `${post.title} | County Cargo Shipping & Logistics`,
+    title: post.title,
     description: post.description,
     alternates: {
       canonical: canonicalUrl,
@@ -80,33 +80,114 @@ export default async function BlogPostDynamicPage({ params }: PageProps) {
     notFound();
   }
 
-  const structuredData = {
-    '@context': 'https://schema.org',
-    '@type': 'BlogPosting',
-    headline: post.title,
-    description: post.description,
-    url: `https://countycargo.com/blog/${slug}`,
-    datePublished: post.publicationDate || '2026-01-01',
-    dateModified: post.createdAt || post.publicationDate || '2026-01-01',
-    image: post.image.startsWith('http') ? post.image : `https://countycargo.com${post.image}`,
-    author: {
-      '@type': 'Organization',
-      name: post.author || 'County Cargo Logistics Team',
-      url: 'https://countycargo.com',
-    },
-    publisher: {
-      '@type': 'Organization',
-      name: 'County Cargo',
-      logo: {
-        '@type': 'ImageObject',
-        url: 'https://countycargo.com/county-cargo-logo-transparent.png',
-      },
-    },
-    inLanguage: 'en-GB',
-    isPartOf: { '@id': 'https://countycargo.com/#website' },
+  const extractFaqsFromMarkdown = (rawContent: string) => {
+    if (!rawContent) return [];
+    const lines = rawContent.split('\n');
+    const faqs: { question: string; answer: string }[] = [];
+    let inFaqSection = false;
+    let currentQ = '';
+    let currentA: string[] = [];
+
+    const pushCurrent = () => {
+      if (currentQ && currentA.length > 0) {
+        const cleanAnswer = currentA
+          .join(' ')
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+          .replace(/\*\*/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleanAnswer.length >= 20) {
+          faqs.push({ question: currentQ, answer: cleanAnswer });
+        }
+      }
+      currentQ = '';
+      currentA = [];
+    };
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (/^##\s+/i.test(trimmed)) {
+        if (/^##\s+frequently asked questions/i.test(trimmed)) {
+          inFaqSection = true;
+          continue;
+        }
+        if (inFaqSection) {
+          pushCurrent();
+          inFaqSection = false;
+        }
+        continue;
+      }
+      if (!inFaqSection) continue;
+      if (/^###\s+/.test(trimmed)) {
+        pushCurrent();
+        currentQ = trimmed.replace(/^###\s+/, '').trim();
+      } else if (trimmed && currentQ) {
+        currentA.push(trimmed.replace(/^[-*]\s+/, ''));
+      }
+    }
+    pushCurrent();
+    return faqs;
   };
 
-  // Simple Markdown-to-HTML parser for formatted paragraphs, headings, bullet lists, blockquotes, and tables
+  const extractedFaqs = extractFaqsFromMarkdown(post.content || '');
+  const wordCount = (post.content || post.description || '').split(/\s+/).filter(Boolean).length;
+  const readingMinutes = Math.max(3, Math.ceil(wordCount / 200));
+
+  const structuredDataGraph: Record<string, unknown>[] = [
+    {
+      '@type': 'BlogPosting',
+      headline: post.title,
+      description: post.description,
+      url: `https://countycargo.com/blog/${slug}`,
+      datePublished: post.publicationDate || '2026-01-01',
+      dateModified: post.createdAt || post.publicationDate || '2026-01-01',
+      image: post.image.startsWith('http') ? post.image : `https://countycargo.com${post.image}`,
+      author: {
+        '@type': 'Organization',
+        name: post.author || 'County Cargo Logistics Team',
+        url: 'https://countycargo.com',
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'County Cargo',
+        logo: {
+          '@type': 'ImageObject',
+          url: 'https://countycargo.com/county-cargo-logo-transparent.png',
+        },
+      },
+      inLanguage: 'en-GB',
+      isPartOf: { '@id': 'https://countycargo.com/#website' },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://countycargo.com' },
+        { '@type': 'ListItem', position: 2, name: 'Blog', item: 'https://countycargo.com/blog' },
+        { '@type': 'ListItem', position: 3, name: post.title, item: `https://countycargo.com/blog/${slug}` },
+      ],
+    },
+  ];
+
+  if (extractedFaqs.length >= 2) {
+    structuredDataGraph.push({
+      '@type': 'FAQPage',
+      mainEntity: extractedFaqs.map((faq) => ({
+        '@type': 'Question',
+        name: faq.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: faq.answer,
+        },
+      })),
+    });
+  }
+
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@graph': structuredDataGraph,
+  };
+
+  // Markdown-to-HTML parser supporting paragraphs, headings, bullet lists, blockquotes, and semantic HTML tables
   const renderFormattedContent = (rawContent: string) => {
     if (!rawContent) return null;
 
@@ -114,6 +195,7 @@ export default async function BlogPostDynamicPage({ params }: PageProps) {
     const elements: React.ReactNode[] = [];
     let inList = false;
     let listItems: string[] = [];
+    let tableRows: string[][] = [];
 
     const flushList = () => {
       if (inList && listItems.length > 0) {
@@ -131,8 +213,57 @@ export default async function BlogPostDynamicPage({ params }: PageProps) {
       }
     };
 
+    const flushTable = () => {
+      if (tableRows.length === 0) return;
+      const [headerRow, ...bodyRows] = tableRows;
+      elements.push(
+        <div key={`table-${elements.length}`} className="my-6 overflow-x-auto rounded-xl border border-slate-200 shadow-xs">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="bg-slate-900 text-white">
+              <tr>
+                {headerRow.map((cell, cIdx) => (
+                  <th key={cIdx} className="px-4 py-3 font-semibold border-b border-slate-700">
+                    {parseInlineFormatting(cell)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 bg-white">
+              {bodyRows.map((row, rIdx) => (
+                <tr key={rIdx} className={rIdx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}>
+                  {row.map((cell, cIdx) => (
+                    <td key={cIdx} className="px-4 py-3 text-slate-700 align-top">
+                      {parseInlineFormatting(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      tableRows = [];
+    };
+
     lines.forEach((line, index) => {
       const trimmed = line.trim();
+
+      // Table line
+      if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+        flushList();
+        const isSeparator = /^\|[\s:-]+(\|[\s:-]+)*\|$/.test(trimmed);
+        if (isSeparator) return;
+        const cells = trimmed
+          .split('|')
+          .slice(1, -1)
+          .map((c) => c.trim());
+        if (cells.length > 0) {
+          tableRows.push(cells);
+        }
+        return;
+      }
+
+      flushTable();
 
       // Heading 2
       if (trimmed.startsWith('## ')) {
@@ -165,7 +296,7 @@ export default async function BlogPostDynamicPage({ params }: PageProps) {
         elements.push(
           <blockquote
             key={`quote-${index}`}
-            className="my-5 p-4 rounded-xl bg-blue-50/80 border-l-4 border-blue-600 text-blue-900 text-sm italic"
+            className="my-5 p-4 rounded-xl bg-blue-50/80 border-l-4 border-blue-600 text-blue-900 text-sm sm:text-base not-italic leading-relaxed"
           >
             {parseInlineFormatting(trimmed.replace(/^>\s+/, ''))}
           </blockquote>
@@ -177,29 +308,6 @@ export default async function BlogPostDynamicPage({ params }: PageProps) {
       if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
         inList = true;
         listItems.push(trimmed.replace(/^[-*]\s+/, ''));
-        return;
-      }
-
-      // Table line
-      if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
-        flushList();
-        // Skip separator row
-        if (trimmed.includes('---')) return;
-        const cells = trimmed
-          .split('|')
-          .slice(1, -1)
-          .map((c) => c.trim());
-        elements.push(
-          <div key={`table-row-${index}`} className="my-1 overflow-x-auto">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs text-slate-800">
-              {cells.map((cell, cIdx) => (
-                <div key={cIdx} className="font-medium">
-                  {parseInlineFormatting(cell)}
-                </div>
-              ))}
-            </div>
-          </div>
-        );
         return;
       }
 
@@ -218,6 +326,7 @@ export default async function BlogPostDynamicPage({ params }: PageProps) {
       );
     });
 
+    flushTable();
     flushList();
     return elements;
   };
@@ -287,7 +396,7 @@ export default async function BlogPostDynamicPage({ params }: PageProps) {
                 <Calendar className="w-4 h-4 text-blue-300" /> {post.publicationDate || '2026'}
               </span>
               <span className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-blue-300" /> 4 Min Read
+                <Clock className="w-4 h-4 text-blue-300" /> {readingMinutes} Min Read
               </span>
             </div>
           </div>

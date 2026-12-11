@@ -9,7 +9,8 @@
  * 5. Indefinite topic synthesis and duplicate topic regeneration (no date suffix)
  * 6. Live verification of rendered body content
  * 7. Disputed rates & discontinued services prohibitions
- * 8. GitHub Actions workflow scheduling inactivity check
+ * 8. GitHub Actions workflow active schedule check
+ * 9. Industry competitor benchmarking, SEO/AEO/GEO quality scoring & evening publisher validation
  */
 
 const assert = require('assert');
@@ -26,6 +27,13 @@ const {
   cleanSlug,
   OFFICIAL_DATA,
 } = require('./daily-blog-publisher');
+const {
+  retrieveIndustryBenchmarks,
+  scoreSeoAeoGeoArticle,
+} = require('./blog-seo-aeo-geo-engine');
+const {
+  generateEveningSeoArticle,
+} = require('./daily-evening-canada-usa-publisher');
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -311,16 +319,157 @@ async function main() {
     assert.strictEqual(verified, true);
   });
 
-  // TEST CASE 7: Workflow Scheduling Inactivity Check
-  console.log('\n--- Test Case 7: Workflow Scheduling Inactivity Check ---');
+  // TEST CASE 7: Workflow Scheduling Active Check
+  console.log('\n--- Test Case 7: Workflow Scheduling Active Check ---');
 
-  runTest('.github/workflows/daily-blog-publisher.yml schedule block remains commented out', () => {
+  runTest('.github/workflows/daily-blog-publisher.yml schedule block is enabled', () => {
     const workflowPath = path.resolve(__dirname, '../.github/workflows/daily-blog-publisher.yml');
     const content = fs.readFileSync(workflowPath, 'utf8');
 
     const lines = content.split('\n');
     const activeSchedule = lines.some((line) => line.trim().startsWith('schedule:') && !line.trim().startsWith('#'));
-    assert.strictEqual(activeSchedule, false, 'The schedule block must remain disabled');
+    assert.strictEqual(activeSchedule, true, 'The schedule block must be active for daily publishing');
+  });
+
+  // TEST CASE 8: Industry Competitor Benchmarking
+  console.log('\n--- Test Case 8: Industry Competitor Benchmarking ---');
+
+  await runAsyncTest('retrieveIndustryBenchmarks extracts competitor headings/features and survives failures', async () => {
+    let callCount = 0;
+    const mockFetch = async (targetUrl) => {
+      callCount++;
+      if (callCount === 1) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: `<html><head><title>Competitor UK to Nigeria Shipping</title></head><body>
+            <h1>UK to Nigeria Air Cargo</h1>
+            <h2>Shipping Rates Per Kg</h2>
+            <h3>Frequently Asked Questions</h3>
+            <table><tr><th>Tier</th><th>Speed</th></tr></table>
+          </body></html>`,
+        };
+      }
+      throw new Error('Connection timed out');
+    };
+
+    const brief = await retrieveIndustryBenchmarks('uk-to-nigeria', mockFetch);
+    assert.strictEqual(brief.liveSuccessCount, 1);
+    assert.strictEqual(brief.benchmarks[0].liveFetched, true);
+    assert.strictEqual(brief.benchmarks[0].headings.includes('UK to Nigeria Air Cargo'), true);
+    assert.strictEqual(brief.benchmarks[0].features.hasTable, true);
+    assert.strictEqual(brief.benchmarks[1].liveFetched, false);
+    assert.strictEqual(brief.industryStandards.length >= 3, true);
+    assert.strictEqual(brief.commonIndustryGaps.length >= 2, true);
+  });
+
+  // TEST CASE 9: SEO / AEO / GEO Scorer Rejects Generic Content & Rewards Complete Guides
+  console.log('\n--- Test Case 9: SEO / AEO / GEO Quality Scorer ---');
+
+  runTest('scoreSeoAeoGeoArticle penalises generic filler, missing Quick Answer/tables/FAQs & legacy links', () => {
+    const genericDraft = {
+      title: 'Shipping Guide | County Cargo',
+      slug: 'shipping-guide',
+      description: 'Short.',
+      content: `In today's fast-paced world, look no further for a seamless and hassle-free shipping experience. Check https://countycargo.com/ship-from-uk-to-nigeria for details. `.repeat(60),
+    };
+    const report = scoreSeoAeoGeoArticle(genericDraft, { minWords: 900, requireGovLinks: true });
+    assert.strictEqual(report.passed, false);
+    assert.strictEqual(report.hardFailures.length >= 1, true);
+    assert.strictEqual(report.totalScore < 50, true);
+  });
+
+  runTest('scoreSeoAeoGeoArticle scores complete industry-beating guide >= 90/100', () => {
+    const bodySections = `
+> **Quick Answer:** County Cargo moves air freight from Lagos (Ladipo-Oshodi) and Abuja (Wuye Market) to Toronto in 5–10 working days guidance, with Priority Express in 3–5 working days guidance. Use our live calculator for exact quotes.
+
+## Route Comparison: Standard Air vs Priority Express
+
+| Service Tier | Estimated Transit Guidance | Minimum Weight | Handover & Customs |
+|---|---|---|---|
+| Standard Value Air | 5–10 working days | 10 kg | Lagos Ladipo-Oshodi or Abuja Wuye |
+| Priority Express Air | 3–5 working days | 0.5 kg | Doorstep pickup & tracked clearance |
+
+## Worked Volumetric Weight Example (IATA Divisor 5000)
+
+For example, a box measuring 50 cm x 40 cm x 40 cm equals 80,000 / 5000 = 16 kg volumetric weight. If the scale reads 12 kg, airlines bill the higher chargeable weight of 16 kg. Check live costs on the [County Cargo Shipping Calculator](https://ship.countycargo.com/nigeria-shipping-calculator), browse our [Nigeria to Canada service](https://countycargo.com/shipping-from-nigeria-to-canada), review [Export from Nigeria](https://countycargo.com/export-from-nigeria), or [Contact our Hubs](https://countycargo.com/contact).
+
+## Customs Rules & Authoritative Regulatory Guidance
+
+All food items must comply with [CBSA Import Guidance](https://www.cbsa-asfc.gc.ca) and [CFIA Food Import Rules](https://inspection.canada.ca).
+
+## Packaging & What to Check Before Booking
+
+Double-wall corrugated cartons, vacuum-sealed pouches, and accurate itemised invoices reduce customs holds. Always verify physical hub addresses (Ladipo-Oshodi, Lagos; Wuye Market, Abuja; Queens Dock L1 0BG, Liverpool; Charlton SE7 8NF, London; Irving, TX 75060) and realistic transit guidance.
+
+## Frequently Asked Questions
+
+### How long does air cargo take from Abuja to Toronto?
+Standard consolidated air freight typically takes 5–10 working days as estimated guidance, subject to flight schedules and CBSA inspection.
+
+### What Nigerian food items are allowed into Canada?
+Clean, commercially dried, hermetically sealed dry items like garri and egusi are generally permitted, while fresh meat and dairy are prohibited under CFIA rules.
+
+### How is volumetric weight calculated for shipments?
+Multiply Length x Width x Height in centimetres and divide by 5000; airlines charge whichever is higher between actual weight and volumetric weight.
+
+### Where can I drop off parcels in Abuja or Lagos?
+Drop off at Shop HF426, Turai Yar'adua Block, Wuye Ultra Modern Market in Abuja or Suite F8, Magnet Shopping Plaza, Ladipo-Oshodi in Lagos.
+`;
+    const padding = 'Commercial exporters and families benefit from clear itemised packing lists, moisture barriers, and early airway bill tracking across Canadian airport gateways. '.repeat(45);
+    const strongDraft = {
+      title: 'Abuja to Toronto Air Cargo & Customs Guide',
+      slug: 'abuja-to-toronto-air-cargo-customs-guide',
+      description: 'Ship air cargo from Abuja to Toronto with County Cargo. Compare Value Air vs Express, CBSA & CFIA food rules, volumetric weight, and live quotes.',
+      content: `${bodySections}\n\n${padding}`,
+    };
+    const report = scoreSeoAeoGeoArticle(strongDraft, { minWords: 900, requireGovLinks: true });
+    assert.strictEqual(report.passed, true, `Expected pass, got failures: ${report.hardFailures.join(', ')}; feedback: ${report.improvementFeedback.join(', ')}`);
+    assert.strictEqual(report.totalScore >= 90, true, `Expected >=90, got ${report.totalScore}`);
+  });
+
+  // TEST CASE 10: Evening Publisher Validates Official Links & SEO/AEO/GEO Quality
+  console.log('\n--- Test Case 10: Evening Publisher SEO/AEO/GEO Integration ---');
+
+  await runAsyncTest('generateEveningSeoArticle rejects generic draft without official .gov/.gc.ca links', async () => {
+    const mockFetch = async () => ({
+      statusCode: 200,
+      headers: {},
+      body: JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                title: 'Lagos to Toronto Cargo Shipping Guide Today',
+                slug: 'lagos-to-toronto-cargo-shipping-guide',
+                description: 'Ship cargo and shipping logistics from Lagos to Toronto quickly and reliably with County Cargo today.',
+                content: 'In today\'s fast-paced world, County Cargo ships boxes from Lagos to Toronto quickly. '.repeat(80),
+              }),
+            },
+          },
+        ],
+      }),
+    });
+
+    let threw = false;
+    try {
+      await generateEveningSeoArticle({
+        routeType: 'canada',
+        assignment: {
+          originCity: 'Lagos',
+          destination: { city: 'Toronto', province: 'Ontario', airport: 'YYZ' },
+          segment: { label: 'Diaspora Families', focus: 'dried foods and parcels' },
+        },
+        dateStr: '2026-12-11',
+        existingArticles: { items: [], slugs: new Set() },
+        openaiApiKey: 'test-key',
+        fetchFn: mockFetch,
+      });
+    } catch (err) {
+      threw = true;
+      assert.strictEqual(err.message.includes('hard SEO/AEO/GEO gate'), true);
+    }
+    assert.strictEqual(threw, true, 'Must reject evening drafts lacking official regulatory links');
   });
 
   console.log('\n====================================================');

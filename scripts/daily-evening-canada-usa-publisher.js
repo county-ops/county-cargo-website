@@ -25,6 +25,14 @@ const {
   OFFICIAL_DATA,
 } = require('./daily-blog-publisher');
 const { resolveBlogImage, BLACKLISTED_IMAGES } = require('./blog-image-engine');
+const {
+  retrieveIndustryBenchmarks,
+  buildSeoAeoGeoPromptGuidance,
+  scoreSeoAeoGeoArticle,
+  refineArticleWithOpenAI,
+} = require('./blog-seo-aeo-geo-engine');
+
+const DEFAULT_MODEL = process.env.BLOG_OPENAI_MODEL || 'gpt-4o';
 
 const NIGERIAN_CITIES = [
   'Abuja', 'Port Harcourt', 'Lagos', 'Benin City', 'Kano', 'Ibadan', 'Enugu',
@@ -221,8 +229,10 @@ async function generateEveningSeoArticle({
   assignment,
   dateStr,
   existingArticles,
+  industryBrief = null,
   openaiApiKey,
   rejectedSlugs = [],
+  skipRefinement = false,
   fetchFn = makeRequest,
 }) {
   if (!openaiApiKey) {
@@ -246,20 +256,35 @@ async function generateEveningSeoArticle({
   const complianceInstructions = isCanada
     ? `- Reference official Canada Border Services Agency (CBSA) guidance at https://www.cbsa-asfc.gc.ca and Canadian Food Inspection Agency (CFIA) import standards at https://inspection.canada.ca as natural Markdown links.
 - Explain accurate CBSA commercial/proforma invoice requirements, English itemised packing lists, provincial GST/HST considerations for ${regionLabel}, and CFIA rules permitting clean, commercially dried, sealed Nigerian foods (such as garri, egusi, ogbono, dry spices, zobo) while prohibiting fresh/uninspected meat, poultry, dairy, and soil. Never make false blanket duty-free promises.`
-    : `- Reference official U.S. Customs and Border Protection (CBP) rules at https://www.cbp.gov, mandatory U.S. Food and Drug Administration (FDA) Prior Notice requirements at https://www.fda.gov, and USDA APHIS agricultural rules at https://www.aphis.usda.gov as natural Markdown links.
-- Explain clearly that ALL food shipments entering the United States (including personal dried-food care parcels) require mandatory electronic FDA Prior Notice, accurate USD invoices, and HTSUS tariff classification, while USDA APHIS strictly prohibits uninspected meat, bushmeat, poultry, pork, fresh produce, raw seeds, and soil. Never make false blanket duty-free promises.`;
+    : `- Reference official U.S. Customs and Border Protection (CBP) rules at https://www.cbp.gov, U.S. Food and Drug Administration (FDA) Prior Notice guidance at https://www.fda.gov/food/importing-food-products-united-states/prior-notice-imported-foods, and USDA APHIS agricultural rules at https://www.aphis.usda.gov as natural Markdown links.
+- Explain clearly and accurately that commercial or vendor-shipped food entering the United States requires mandatory electronic FDA Prior Notice prior to arrival, while genuine non-commercial personal gifts sent by an individual are generally subject to FDA Prior Notice enforcement discretion—yet STILL require full CBP itemised declarations, accurate USD values, HTSUS accuracy for commercial cargo, and strict USDA APHIS compliance (prohibiting uninspected meat, bushmeat, poultry, pork, fresh produce, raw seeds, and soil). Never make false blanket duty-free promises.`;
 
   const hubDetails = `- Lagos Export Hub: ${OFFICIAL_DATA.HUBS.LAGOS}
 - Abuja Export Hub: ${OFFICIAL_DATA.HUBS.ABUJA}${isCanada ? '' : `\n- US Receiving & Distribution Facility: ${OFFICIAL_DATA.HUBS.TEXAS}`}
-- Service Tiers: Standard / Consolidated Value Air Cargo (5–10 working days, 10 kg minimum) vs Priority Express Air Courier (3–5 working days, from 0.5 kg / 1 kg minimum). Direct readers to https://ship.countycargo.com/nigeria-shipping-calculator for live dynamic per-kg and volumetric weight quotes (do NOT state disputed static guaranteed flat rates, and NEVER mention discontinued 48-hour express).`;
+- Service Tiers: Standard / Consolidated Value Air Cargo (5–10 working days guidance, 10 kg minimum) vs Priority Express Air Courier (3–5 working days guidance, from 0.5 kg / 1 kg minimum). Direct readers to https://ship.countycargo.com/nigeria-shipping-calculator for live dynamic per-kg and volumetric weight quotes (do NOT state disputed static guaranteed flat rates, and NEVER mention discontinued 48-hour express).`;
 
   const existingSample = existingArticles.items
     .slice(0, 40)
     .map((i) => i.slug)
     .join(', ');
 
-  const systemPrompt = `You are the Senior International SEO & Freight Content Strategist for County Cargo (countycargo.com).
-Write a high-converting, deeply practical, 100% original daily evening SEO blog guide (900 to 1,080 words) in Markdown for shipping cargo from **${originCity}, Nigeria** to **${destCity}, ${regionLabel} (${countryName})**.
+  const canonicalInternalLinks = [
+    primaryServiceUrl,
+    'https://countycargo.com/export-from-nigeria',
+    'https://countycargo.com/express-export',
+    'https://ship.countycargo.com/nigeria-shipping-calculator',
+    'https://ship.countycargo.com/track',
+    'https://countycargo.com/contact',
+  ];
+
+  const seoAeoGeoGuidance = buildSeoAeoGeoPromptGuidance({
+    corridorKey: routeType,
+    industryBrief,
+    canonicalInternalLinks,
+  });
+
+  const systemPrompt = `You are the Senior International SEO, AEO & GEO Content Strategist for County Cargo (countycargo.com).
+Write a high-converting, deeply practical, 100% original daily evening shipping guide (1,000 to 1,250 words) in Markdown for shipping cargo from **${originCity}, Nigeria** to **${destCity}, ${regionLabel} (${countryName})** that clearly beats generic industry posts.
 
 TARGET AUDIENCE SEGMENT: ${assignment.segment.label} (${assignment.segment.focus}).
 
@@ -278,6 +303,8 @@ ${hubDetails}
 CUSTOMS & BORDER COMPLIANCE REQUIREMENTS:
 ${complianceInstructions}
 
+${seoAeoGeoGuidance}
+
 REQUIRED NATURAL INTERNAL MARKDOWN LINKS (include all 6 naturally in prose):
 1. ${primaryServiceUrl}
 2. https://countycargo.com/export-from-nigeria
@@ -290,10 +317,12 @@ STRICT SEO & FORMATTING RULES:
 1. "title": MUST be 45 to 58 characters total, MUST include "${originCity}" and "${destCity}", and MUST NOT end with "| County Cargo".
 2. "description": MUST be 140 to 155 characters total, mentioning cargo, shipping logistics, ${originCity}, and ${destCity}.
 3. "slug": Clean lowercase kebab-case starting with "${originSlug}-to-${destSlug}-" (e.g., "${originSlug}-to-${destSlug}-${isCanada ? 'canada' : 'usa'}-cargo-shipping-logistics-guide"). Must NOT match any existing slug (${existingSample}) or rejected slugs (${rejectedSlugs.join(', ')}).
-4. "content": 900–1,080 words in clean Markdown:
-   - Engaging opening paragraph (no H1 title at top).
-   - 4 to 5 clear "## " H2 sections covering domestic feeder pickup from ${originCity}, Standard Air Cargo vs 3–5 day Priority Express Air Courier & volumetric weight, permitted vs prohibited goods for ${assignment.segment.label}, and ${isCanada ? 'CBSA/CFIA' : 'CBP/FDA Prior Notice/USDA'} customs compliance.
-   - A "## Frequently asked questions" section with 4 "### " Q&As tailored to ${originCity} -> ${destCity}.
+4. "content": 1,000–1,250 words in clean Markdown:
+   - Start immediately with "> **Quick Answer:** ..." (45–70 words answering how to ship from ${originCity} to ${destCity} with transit guidance, minimum weight, and calculator link — no H1 title at top).
+   - Include a clean Markdown comparison table comparing Value Consolidated Air Cargo vs Priority Express Air Courier (transit guidance, min weight, handover, customs).
+   - Include a concrete worked volumetric weight box calculation for ${originCity} -> ${destCity}.
+   - 4 to 5 clear "## " H2 sections covering ${originCity} feeder pickup & hub handover, service tiers & volumetric weight, permitted vs prohibited goods for ${assignment.segment.label}, and ${isCanada ? 'CBSA/CFIA' : 'CBP/FDA Prior Notice/USDA'} customs compliance.
+   - A "## Frequently Asked Questions" section with 4–5 "### " Q&As tailored to ${originCity} -> ${destCity}.
 
 Return ONLY valid JSON with this exact schema:
 {
@@ -305,13 +334,13 @@ Return ONLY valid JSON with this exact schema:
   "imageSubject": "${originSlug}-to-${destSlug}-air-cargo",
   "imagePrompt": "Realistic editorial photo, 35mm lens, natural daylight, Nigerian logistics specialists and exporter scanning and strapping air cargo boxes bound for ${destCity} ${countryName}, 16:9 widescreen, no text overlays",
   "suggestedImageFilename": "${originSlug}-to-${destSlug}-air-cargo.jpg",
-  "content": "Full Markdown article..."
+  "content": "Full Markdown article starting with > **Quick Answer:** ..."
 }`;
 
-  const userPrompt = `Generate today's (${dateStr}) evening SEO guide for ${originCity}, Nigeria to ${destCity}, ${regionLabel} (${countryName}) targeting ${assignment.segment.label}. Return valid JSON only.`;
+  const userPrompt = `Generate today's (${dateStr}) industry-leading SEO/AEO/GEO guide for ${originCity}, Nigeria to ${destCity}, ${regionLabel} (${countryName}) targeting ${assignment.segment.label}. Return valid JSON only.`;
 
   const payload = JSON.stringify({
-    model: 'gpt-4o-mini',
+    model: DEFAULT_MODEL,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
@@ -341,21 +370,80 @@ Return ONLY valid JSON with this exact schema:
   const rawContent = completion.choices?.[0]?.message?.content;
   if (!rawContent) throw new Error('OpenAI returned empty content.');
 
-  const article = JSON.parse(rawContent);
-  article.title = (article.title || '').replace(/\s*\|\s*County Cargo\s*$/i, '').trim();
-  article.slug = cleanSlug(article.slug || `${originSlug}-to-${destSlug}-${routeType}-cargo-shipping-logistics-guide`);
-  if (!article.slug.startsWith(originSlug)) {
-    article.slug = `${originSlug}-to-${destSlug}-${article.slug}`;
-  }
-  article.description = (article.description || '').trim();
-  article.category = category;
+  let article = JSON.parse(rawContent);
+  const normalizeEveningCandidate = (cand) => {
+    cand.title = (cand.title || '').replace(/\s*\|\s*County Cargo\s*$/i, '').trim();
+    cand.slug = cleanSlug(
+      cand.slug || `${originSlug}-to-${destSlug}-${routeType}-cargo-shipping-logistics-guide`
+    );
+    if (!cand.slug.startsWith(originSlug)) {
+      cand.slug = `${originSlug}-to-${destSlug}-${cand.slug}`;
+    }
+    cand.description = (cand.description || '').trim();
+    cand.category = category;
+    return cand;
+  };
 
-  if (!article.title || !article.content || article.content.length < 2500) {
-    throw new Error('Generated article failed minimum content quality check.');
+  article = normalizeEveningCandidate(article);
+
+  const validateEveningHardRules = (cand) => {
+    if (!cand.title || !cand.content || cand.content.length < 2500) {
+      throw new Error('Generated article failed minimum content quality check.');
+    }
+    if (/48-hour|48 hours/i.test(cand.content) || /48-hour/i.test(cand.title)) {
+      throw new Error('Generated article referenced discontinued 48-hour service.');
+    }
+    if (
+      cand.content.includes('₦10,500/kg') ||
+      cand.content.includes('₦16,000/kg') ||
+      cand.content.includes('₦55,000/kg')
+    ) {
+      throw new Error('Generated article referenced disputed flat rates.');
+    }
+  };
+
+  validateEveningHardRules(article);
+
+  let qualityReport = scoreSeoAeoGeoArticle(article, {
+    minWords: 850,
+    requireGovLinks: true,
+  });
+
+  if (qualityReport.hardFailures.length > 0 && !skipRefinement) {
+    throw new Error(`Generated article failed hard SEO/AEO/GEO gate: ${qualityReport.hardFailures.join('; ')}`);
   }
-  if (/48-hour|48 hours/i.test(article.content) || /48-hour/i.test(article.title)) {
-    throw new Error('Generated article referenced discontinued 48-hour service.');
+
+  if (!skipRefinement && qualityReport.totalScore < 85) {
+    console.log(
+      `[EveningPublisher] Draft scored ${qualityReport.totalScore}/100 (SEO:${qualityReport.breakdown.seoScore}/30, AEO:${qualityReport.breakdown.aeoScore}/35, GEO:${qualityReport.breakdown.geoScore}/35). Running Senior SEO/AEO/GEO Editor refinement...`
+    );
+    try {
+      const refinedRaw = await refineArticleWithOpenAI({
+        article,
+        qualityReport,
+        industryBrief,
+        openaiApiKey,
+        model: DEFAULT_MODEL,
+        fetchFn,
+      });
+      const refined = normalizeEveningCandidate(refinedRaw);
+      validateEveningHardRules(refined);
+      const refinedReport = scoreSeoAeoGeoArticle(refined, {
+        minWords: 850,
+        requireGovLinks: true,
+      });
+      if (refinedReport.hardFailures.length === 0 && refinedReport.totalScore >= qualityReport.totalScore) {
+        article = refined;
+        qualityReport = refinedReport;
+      }
+    } catch (refineErr) {
+      console.warn(`[EveningPublisher] Refinement skipped (${refineErr.message}); keeping verified draft.`);
+    }
   }
+
+  console.log(
+    `[EveningPublisher] SEO/AEO/GEO Quality Score: ${qualityReport.totalScore}/100 (SEO:${qualityReport.breakdown.seoScore}/30, AEO:${qualityReport.breakdown.aeoScore}/35, GEO:${qualityReport.breakdown.geoScore}/35, Words:${qualityReport.breakdown.wordCount})`
+  );
 
   return article;
 }
@@ -390,6 +478,12 @@ async function publishSingleEveningRoute({
     `[EveningPublisher] Selected ${routeType.toUpperCase()} route: ${assignment.originCity} -> ${assignment.destination.city} (${assignment.segment.label})`
   );
 
+  console.log(`[EveningPublisher] Benchmarking industry competitors for "${routeType}"...`);
+  const industryBrief = await retrieveIndustryBenchmarks(routeType, fetchFn);
+  console.log(
+    `[EveningPublisher] Industry benchmark scan complete (${industryBrief.liveSuccessCount}/${industryBrief.benchmarks.length} live fetched).`
+  );
+
   let articleData = null;
   const rejectedSlugs = [];
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -398,6 +492,7 @@ async function publishSingleEveningRoute({
       assignment,
       dateStr,
       existingArticles: existing,
+      industryBrief,
       openaiApiKey,
       rejectedSlugs,
       fetchFn,

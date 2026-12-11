@@ -31,6 +31,14 @@ const url = require('url');
 const fs = require('fs');
 const path = require('path');
 const { resolveBlogImage, BLACKLISTED_IMAGES } = require('./blog-image-engine');
+const {
+  retrieveIndustryBenchmarks,
+  buildSeoAeoGeoPromptGuidance,
+  scoreSeoAeoGeoArticle,
+  refineArticleWithOpenAI,
+} = require('./blog-seo-aeo-geo-engine');
+
+const DEFAULT_MODEL = process.env.BLOG_OPENAI_MODEL || 'gpt-4o';
 
 // 1. Anchor Configuration: Monday, 2 November 2026
 const ANCHOR_DATE_STR = '2026-11-02';
@@ -53,7 +61,7 @@ const OFFICIAL_DATA = {
     LAGOS: 'Suite F8, Magnet Shopping Plaza, 525 Agege Motor Rd, Ladipo-Oshodi, Lagos',
     ABUJA: "Shop HF426, Turai Yar'adua Block, Wuye Ultra Modern Market, Abuja-FCT",
     LIVERPOOL: 'Unit G6, Queens Dock Commercial Centre, 67–83 Norfolk Street, Liverpool, L1 0BG',
-    LONDON: 'Charlton receiving depot & Greater London collection service',
+    LONDON: 'New Lydenburg Commercial Estate, New Lydenburg Street, Charlton, London, SE7 8NF',
     TEXAS: 'Suite 508, 500 S Belt Line Rd, Irving, TX 75060, United States',
   },
   OFFICIAL_SOURCES: {
@@ -404,8 +412,52 @@ async function loadAllExistingArticles(baseUrl, apiKey, fetchFn = makeRequest) {
   return existing;
 }
 
+function getCanonicalLinksForPillar(pillarInfo) {
+  if (!pillarInfo) {
+    return [
+      'https://countycargo.com/shipping-from-uk-to-nigeria',
+      'https://ship.countycargo.com/shipping-calculator',
+      'https://countycargo.com/contact',
+      'https://countycargo.com/track',
+    ];
+  }
+  if (pillarInfo.pillarIndex === 0) {
+    return [
+      'https://countycargo.com/export-from-nigeria',
+      'https://countycargo.com/shipping-from-nigeria-to-uk',
+      'https://countycargo.com/shipping-from-nigeria-to-usa',
+      'https://countycargo.com/export-food-from-nigeria-to-uk',
+      'https://countycargo.com/express-export',
+      'https://ship.countycargo.com/shipping-calculator',
+      'https://countycargo.com/contact',
+    ];
+  }
+  if (pillarInfo.pillarIndex === 1) {
+    return [
+      'https://countycargo.com/shipping-from-uk-to-nigeria',
+      'https://countycargo.com/shipping-from-liverpool-to-nigeria',
+      'https://countycargo.com/shipping-from-london-to-nigeria',
+      'https://countycargo.com/shipping-from-uk-to-lagos',
+      'https://countycargo.com/shipping-from-uk-to-abuja',
+      'https://countycargo.com/shipping-barrels-from-uk-to-nigeria',
+      'https://ship.countycargo.com/shipping-calculator',
+      'https://countycargo.com/contact',
+    ];
+  }
+  return [
+    'https://countycargo.com/shipping-from-usa-to-nigeria',
+    'https://countycargo.com/shipping-from-usa-to-lagos',
+    'https://countycargo.com/shipping-from-usa-to-abuja',
+    'https://countycargo.com/shipping-barrels-from-the-usa-to-nigeria',
+    'https://countycargo.com/us-stores',
+    'https://ship.countycargo.com/shipping-calculator',
+    'https://countycargo.com/contact',
+  ];
+}
+
 /**
- * Generate an original article using OpenAI with supplied retrieved official evidence.
+ * Generate an original article using OpenAI with supplied retrieved official evidence
+ * and live industry benchmarks.
  * Requires at least two verified links/citations to retrieved sources supporting the claims.
  */
 async function researchAndGenerateArticle({
@@ -413,8 +465,10 @@ async function researchAndGenerateArticle({
   slot,
   existingArticles,
   retrievedEvidence,
+  industryBrief = null,
   openaiApiKey,
   rejectedTitles = [],
+  skipRefinement = false,
   fetchFn = makeRequest,
 }) {
   if (!openaiApiKey) {
@@ -444,8 +498,15 @@ Retrieved Official Evidence Excerpt:
       ? 'Slot 1 (09:00 London): In-depth regulatory, statutory compliance, and route freight analysis guide'
       : 'Slot 2 (15:00 London): Operational logistics, packaging checklist, warehouse drop-off, and parcel forwarding guide';
 
+  const canonicalInternalLinks = getCanonicalLinksForPillar(pillarInfo);
+  const seoAeoGeoGuidance = buildSeoAeoGeoPromptGuidance({
+    corridorKey: pillarInfo.pillar,
+    industryBrief,
+    canonicalInternalLinks,
+  });
+
   const systemPrompt = `You are the Principal Logistics Research Director for County Cargo (countycargo.com).
-Your duty is to produce an authoritative, 100% original, deeply-researched shipping guide.
+Your duty is to produce an authoritative, 100% original, deeply-researched shipping guide that outperforms generic competitor blogs in SEO, AEO, and GEO.
 
 ROTATION PILLAR: ${pillarInfo.pillar} (Week #${pillarInfo.weekIndex}, ${pillarInfo.dayName})
 PUBLISHING SLOT: ${slotDescription}
@@ -457,18 +518,20 @@ OFFICIAL COMPANY HUB NETWORK (GROUND TRUTH):
 - Lagos Hub: ${OFFICIAL_DATA.HUBS.LAGOS}
 - Abuja Hub: ${OFFICIAL_DATA.HUBS.ABUJA}
 - Liverpool Hub: ${OFFICIAL_DATA.HUBS.LIVERPOOL}
-- London Depot: ${OFFICIAL_DATA.HUBS.LONDON}
+- London Charlton Depot: ${OFFICIAL_DATA.HUBS.LONDON}
 - Texas Warehouse: ${OFFICIAL_DATA.HUBS.TEXAS}
 - Official Shipping Calculator: ${OFFICIAL_DATA.URLS.CALCULATOR}
+
+${seoAeoGeoGuidance}
 
 MANDATORY RULES & PROHIBITIONS:
 1. FRESH NOVEL TOPIC: Invent a completely FRESH, novel topic angle that has NEVER been covered before.
    DO NOT duplicate or overlap with any of the following existing titles:${rejectedText}
    - ${existingTitlesList}
-2. EVIDENCE CITATION REQUIREMENT: You MUST directly cite and hyper-reference at least TWO of the retrieved official sources above using their exact URLs as markdown links (e.g. [Nigerian Export Promotion Council](https://nepc.gov.ng) or [UK DEFRA Plant Health Guidance](https://www.gov.uk/...)). The article MUST contain a dedicated section "Official Regulatory Citations & References" citing the retrieved sources and explaining how they govern this cargo route.
+2. EVIDENCE CITATION REQUIREMENT: You MUST directly cite and hyper-reference at least TWO of the retrieved official sources above using their exact URLs as markdown links (e.g. [Nigerian Export Promotion Council](https://nepc.gov.ng) or [UK DEFRA Plant Health Guidance](https://www.gov.uk/...)). The article MUST contain a dedicated section "## Official Regulatory Citations & References" citing the retrieved sources and explaining how they govern this cargo route.
 3. REMOVE DISPUTED RATES: DO NOT assert or promise fixed per-kg freight prices (such as ₦10,500/kg or ₦16,000/kg or ₦55,000/kg as static guarantees). Explain that freight rates are dynamic, based on volumetric vs actual weight, destination zone, and real-time carrier costs. Direct shippers to the official County Cargo Shipping Calculator (${OFFICIAL_DATA.URLS.CALCULATOR}) for confirmed live quotes.
 4. ABSOLUTELY NO DISCONTINUED SERVICES: Never reference the discontinued 48-Hour Special Express or 48-hour flight options.
-5. RICH MARKDOWN: Produce substantial, high-quality markdown content (minimum 1,200 words) with clear subheadings, structured tables, packaging checklists, and actionable regulatory advice.
+5. RICH MARKDOWN: Produce substantial, high-quality markdown content (minimum 1,200 words) with clear subheadings, structured comparison tables, worked volumetric weight/packing examples, actionable regulatory advice, and a 4–6 question FAQ section.
 6. EDITORIAL PHOTOGRAPHY DIRECTIVE:
    Every published article must have a unique featured image complying with County Cargo's premium editorial photography standard:
    - Prioritise realistic Nigerian people, businesses, streets, and communities.
@@ -479,9 +542,9 @@ MANDATORY RULES & PROHIBITIONS:
 
 You must respond with pure, valid JSON in the following format:
 {
-  "title": "A distinct, fresh, highly specific title",
+  "title": "A distinct, fresh, highly specific 45-60 char title (NO | County Cargo suffix)",
   "slug": "unique-url-slug",
-  "description": "150-160 character meta description containing focus keywords",
+  "description": "135-160 character meta description containing focus keywords",
   "tags": ["tag1", "tag2", "tag3", "tag4"],
   "imageAlt": "Descriptive, SEO-friendly alternative text depicting realistic Nigerian people, commercial setting, and shipping route",
   "imageSubject": "Short route/subject classification (e.g. abuja-wuye-market-agricultural-export or lagos-ladipo-air-cargo)",
@@ -491,19 +554,19 @@ You must respond with pure, valid JSON in the following format:
     { "name": "Exact Name of Retrieved Source 1", "url": "Exact Retrieved URL 1", "claim": "Regulatory claim supported" },
     { "name": "Exact Name of Retrieved Source 2", "url": "Exact Retrieved URL 2", "claim": "Regulatory claim supported" }
   ],
-  "content": "Full markdown content of the article..."
+  "content": "Full markdown content starting with > **Quick Answer:** ..."
 }`;
 
-  const userPrompt = `Research and write a fresh article for:
+  const userPrompt = `Research and write a fresh, industry-beating article for:
 - Pillar: ${pillarInfo.pillar}
 - Day: ${pillarInfo.dayName} (${pillarInfo.dateStr})
 - Slot: Slot ${slot}
 - Target Audience: Commercial exporters, UK/US diaspora senders, and cross-border businesses.
 
-Incorporate the retrieved official evidence into practical guidance. Return valid JSON only.`;
+Outperform generic shipping guides with real official evidence, a comparison table, a worked volumetric/packing example, and clear AEO answers. Return valid JSON only.`;
 
   const payload = JSON.stringify({
-    model: 'gpt-4o-mini',
+    model: DEFAULT_MODEL,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
@@ -552,32 +615,79 @@ Incorporate the retrieved official evidence into practical guidance. Return vali
   if (!article.title || !article.slug || !article.content) {
     throw new Error('Generated article is missing required fields (title, slug, or content).');
   }
+  article.title = String(article.title).replace(/\s*\|\s*County Cargo\s*$/i, '').trim();
 
   // Validate that at least two distinct retrieved official source URLs appear as Markdown links in article.content itself
   // (citedSources metadata alone must not pass)
   const retrievedUrls = retrievedEvidence.map((s) => s.url);
-  const matchedUrlsInContent = retrievedUrls.filter((u) => {
-    const escaped = u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const mdLinkPattern = new RegExp("\[[^\]]+\]\(" + escaped + "[^\)]*\)", "i");
-    return mdLinkPattern.test(article.content) || article.content.includes(u);
+  const validateRequiredConstraints = (candidate) => {
+    const matchedUrlsInContent = retrievedUrls.filter((u) => {
+      const escaped = u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const mdLinkPattern = new RegExp(`\\[[^\\]]+\\]\\(${escaped}[^)]*\\)`, 'i');
+      return mdLinkPattern.test(candidate.content) || candidate.content.includes(u);
+    });
+    const uniqueMatchedUrls = Array.from(new Set(matchedUrlsInContent));
+
+    if (uniqueMatchedUrls.length < 2) {
+      throw new Error(
+        `Generation validation failed: Article content must contain at least two distinct retrieved official-source Markdown links. Found ${uniqueMatchedUrls.length} in content. Metadata in citedSources alone does not qualify.`
+      );
+    }
+
+    if (
+      candidate.content.includes('48-Hour') ||
+      candidate.content.includes('48 hours') ||
+      candidate.title.includes('48-Hour')
+    ) {
+      throw new Error('Generation validation failed: Article contains discontinued 48-hour express reference.');
+    }
+
+    if (
+      candidate.content.includes('₦10,500/kg') ||
+      candidate.content.includes('₦16,000/kg') ||
+      candidate.content.includes('₦55,000/kg')
+    ) {
+      throw new Error('Generation validation failed: Article contains disputed fixed rates. Dynamic calculator must be cited instead.');
+    }
+  };
+
+  validateRequiredConstraints(article);
+
+  let qualityReport = scoreSeoAeoGeoArticle(article, {
+    minWords: 950,
+    requiredOfficialUrls: retrievedUrls,
   });
-  const uniqueMatchedUrls = Array.from(new Set(matchedUrlsInContent));
 
-  if (uniqueMatchedUrls.length < 2) {
-    throw new Error(
-      `Generation validation failed: Article content must contain at least two distinct retrieved official-source Markdown links. Found ${uniqueMatchedUrls.length} in content. Metadata in citedSources alone does not qualify.`
+  if (!skipRefinement && qualityReport.totalScore < 85 && article.content.length > 1500) {
+    console.log(
+      `[Publisher] Initial draft scored ${qualityReport.totalScore}/100 (SEO:${qualityReport.breakdown.seoScore}/30, AEO:${qualityReport.breakdown.aeoScore}/35, GEO:${qualityReport.breakdown.geoScore}/35). Running Senior SEO/AEO/GEO Editor refinement...`
     );
+    try {
+      const refined = await refineArticleWithOpenAI({
+        article,
+        qualityReport,
+        industryBrief,
+        openaiApiKey,
+        model: DEFAULT_MODEL,
+        fetchFn,
+      });
+      validateRequiredConstraints(refined);
+      const refinedReport = scoreSeoAeoGeoArticle(refined, {
+        minWords: 950,
+        requiredOfficialUrls: retrievedUrls,
+      });
+      if (refinedReport.totalScore >= qualityReport.totalScore) {
+        article = refined;
+        qualityReport = refinedReport;
+      }
+    } catch (refineErr) {
+      console.warn(`[Publisher] Refinement skipped (${refineErr.message}); keeping verified draft.`);
+    }
   }
 
-  // Validate that discontinued 48-hour express was not mentioned
-  if (article.content.includes('48-Hour') || article.content.includes('48 hours') || article.title.includes('48-Hour')) {
-    throw new Error('Generation validation failed: Article contains discontinued 48-hour express reference.');
-  }
-
-  // Validate that disputed fixed rates are not presented as guarantees
-  if (article.content.includes('₦10,500/kg') || article.content.includes('₦16,000/kg') || article.content.includes('₦55,000/kg')) {
-    throw new Error('Generation validation failed: Article contains disputed fixed rates. Dynamic calculator must be cited instead.');
-  }
+  console.log(
+    `[Publisher] SEO/AEO/GEO Quality Score: ${qualityReport.totalScore}/100 (SEO:${qualityReport.breakdown.seoScore}/30, AEO:${qualityReport.breakdown.aeoScore}/35, GEO:${qualityReport.breakdown.geoScore}/35, Words:${qualityReport.breakdown.wordCount})`
+  );
 
   return article;
 }
@@ -688,6 +798,13 @@ async function publishDailyArticle(options = {}) {
   console.log(`[Publisher] Performing live official-source retrieval...`);
   const retrievedEvidence = await retrieveOfficialEvidence(pillarInfo, fetchFn);
 
+  // 3b. Competitive Industry Benchmarking (graceful if competitor blocks bots)
+  console.log(`[Publisher] Benchmarking industry competitors for "${pillarInfo.pillar}"...`);
+  const industryBrief = await retrieveIndustryBenchmarks(pillarInfo.pillar, fetchFn);
+  console.log(
+    `[Publisher] Industry benchmark scan complete (${industryBrief.liveSuccessCount}/${industryBrief.benchmarks.length} live fetched).`
+  );
+
   // 4. Generate fresh, original article with duplicate comparison & regeneration
   console.log(`[Publisher] Generating fresh article with OpenAI and comparing against complete catalogue...`);
   let articleData = null;
@@ -701,6 +818,7 @@ async function publishDailyArticle(options = {}) {
       slot,
       existingArticles: existing,
       retrievedEvidence,
+      industryBrief,
       openaiApiKey,
       rejectedTitles,
       fetchFn,
