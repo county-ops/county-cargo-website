@@ -61,8 +61,8 @@ Barrels undergo mechanical handling during loading and transatlantic sea transit
 ## How to Ship via the County Cargo Texas Hub
 You can drop off cargo in person, book a nationwide domestic pickup across the 50 US states, or shop online at top US stores (Amazon, Walmart, Best Buy, eBay) and have your purchases delivered straight to our receiving dock:
 
-- **US Warehouse Address:**  
-  *Suite 508, 500 S Belt Line Rd, Irving, TX 75060, United States*
+- **🇺🇸 US Warehouse (Texas):**  
+  *[500 S Belt Line Road, Suite 508, Irving, TX 75060, United States](https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060)*
 - **Receiving Hours:** Monday – Friday, 9:00 AM – 5:00 PM CST
 - **In-State Collections:** Dallas-Fort Worth, Houston, Austin, and San Antonio drop-offs or collections can be coordinated via our customer service desk.
 

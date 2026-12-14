@@ -229,10 +229,18 @@ export default function ShippingToNigeriaPillarPage() {
                 </ul>
               </div>
               <div className="p-6 bg-gray-50 border border-gray-200 rounded-2xl">
-                <h3 className="font-bold text-secondary text-lg mb-3 flex items-center gap-2">
-                  <MapPin className="w-5 h-5 text-primary" /> USA &amp; Texas Receiving Hub
+                <h3 className="font-bold text-secondary text-lg mb-2 flex items-center gap-2">
+                  <MapPin className="w-5 h-5 text-primary" /> 🇺🇸 US Warehouse (Texas)
                 </h3>
-                <p className="text-xs sm:text-sm text-gray-600 mb-3">Send online shopping orders or drop off cargo at our Irving, Texas receiving center (75060) for nationwide delivery to:</p>
+                <a
+                  href="https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs sm:text-sm text-primary hover:underline font-semibold block mb-2"
+                >
+                  500 S Belt Line Road, Suite 508, Irving, TX 75060, United States
+                </a>
+                <p className="text-xs sm:text-sm text-gray-600 mb-3">Send online shopping orders or drop off cargo at our US Warehouse (Texas) for nationwide delivery to:</p>
                 <ul className="space-y-1.5 text-xs sm:text-sm font-medium">
                   {ngDestinations.map((dest, i) => (
                     <li key={i}>

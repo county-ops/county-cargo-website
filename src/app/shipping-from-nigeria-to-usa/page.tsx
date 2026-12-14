@@ -50,7 +50,7 @@ const faqs = [
   },
   {
     question: 'Which US cities and states are covered for door delivery?',
-    answer: 'We deliver nationwide across all 50 US states, with direct receiving hubs and delivery networks servicing Houston, Dallas, Atlanta, New York, Chicago, Maryland, Washington DC, and New Jersey.',
+    answer: 'We deliver nationwide across all 50 US states—supported by our US Warehouse (Texas) at 500 S Belt Line Road, Suite 508, Irving, TX 75060, United States—with tracked doorstep delivery networks servicing Houston, Dallas, Atlanta, New York, Chicago, Maryland, Washington DC, and New Jersey.',
   },
   {
     question: 'How does US FDA Prior Notice work for Nigerian food items?',
@@ -190,6 +190,17 @@ export default function ShippingFromNigeriaToUsaPage() {
                 <div className="p-3 bg-white rounded-lg border border-gray-200 text-center">Maryland (MD)</div>
                 <div className="p-3 bg-white rounded-lg border border-gray-200 text-center">Washington, DC</div>
                 <div className="p-3 bg-white rounded-lg border border-gray-200 text-center">New Jersey (NJ)</div>
+              </div>
+              <div className="mt-4 pt-4 border-t border-gray-200 text-xs sm:text-sm text-gray-700">
+                <strong className="text-secondary">🇺🇸 US Warehouse (Texas): </strong>
+                <a
+                  href="https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline font-medium"
+                >
+                  500 S Belt Line Road, Suite 508, Irving, TX 75060, United States
+                </a>
               </div>
             </div>
 

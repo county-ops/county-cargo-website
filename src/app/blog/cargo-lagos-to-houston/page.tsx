@@ -136,9 +136,15 @@ export default function CargoLagosToHoustonPage() {
                 <p className="text-xs text-gray-600">Barrels, bulk goods &amp; furniture</p>
               </div>
               <div className="bg-white/80 p-3 rounded-xl border border-emerald-100">
-                <p className="font-semibold text-emerald-900">US Office</p>
-                <p className="text-lg font-bold text-primary mt-0.5">Irving, Texas</p>
-                <p className="text-xs text-gray-600">Local presence near Houston</p>
+                <p className="font-semibold text-emerald-900">🇺🇸 US Warehouse (Texas)</p>
+                <a
+                  href="https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-bold text-primary hover:underline mt-0.5 block leading-snug"
+                >
+                  500 S Belt Line Road, Suite 508, Irving, TX 75060, United States
+                </a>
               </div>
             </div>
           </div>

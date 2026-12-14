@@ -346,8 +346,8 @@ export default function ShippingBarrelsFromTheUsaToNigeriaPage() {
                   },
                   {
                     step: '3',
-                    title: 'Receive the designated US warehouse instructions',
-                    desc: 'We will provide you with your unique shipping identifier and complete addressing guidelines for our designated US processing facility.',
+                    title: 'Receive our US Warehouse (Texas) address & shipping instructions',
+                    desc: 'Send or drop off your prepared shipment at our US Warehouse (Texas): 500 S Belt Line Road, Suite 508, Irving, TX 75060, United States, using your unique customer shipping identifier.',
                   },
                   {
                     step: '4',
@@ -465,7 +465,16 @@ export default function ShippingBarrelsFromTheUsaToNigeriaPage() {
               </div>
 
               <p className="text-xs sm:text-sm text-gray-500 italic">
-                *Note: County Cargo operates central receiving warehouses in designated US transit hubs. We do not maintain physical storefronts or public walk-in customer branches in these individual Illinois municipalities. All cargo movements are managed via scheduled courier transport or direct shipping to our designated warehouse.
+                *Note: County Cargo operates our central 🇺🇸 US Warehouse (Texas) at{' '}
+                <a
+                  href="https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline not-italic font-medium"
+                >
+                  500 S Belt Line Road, Suite 508, Irving, TX 75060, United States
+                </a>
+                . We do not maintain physical storefronts or public walk-in customer branches in these individual Illinois municipalities. All cargo movements are managed via scheduled courier transport or direct shipping to our Irving, Texas warehouse.
               </p>
             </div>
 

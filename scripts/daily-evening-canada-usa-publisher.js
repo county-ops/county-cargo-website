@@ -260,7 +260,7 @@ async function generateEveningSeoArticle({
 - Explain clearly and accurately that commercial or vendor-shipped food entering the United States requires mandatory electronic FDA Prior Notice prior to arrival, while genuine non-commercial personal gifts sent by an individual are generally subject to FDA Prior Notice enforcement discretion—yet STILL require full CBP itemised declarations, accurate USD values, HTSUS accuracy for commercial cargo, and strict USDA APHIS compliance (prohibiting uninspected meat, bushmeat, poultry, pork, fresh produce, raw seeds, and soil). Never make false blanket duty-free promises.`;
 
   const hubDetails = `- Lagos Export Hub: ${OFFICIAL_DATA.HUBS.LAGOS}
-- Abuja Export Hub: ${OFFICIAL_DATA.HUBS.ABUJA}${isCanada ? '' : `\n- US Receiving & Distribution Facility: ${OFFICIAL_DATA.HUBS.TEXAS}`}
+- Abuja Export Hub: ${OFFICIAL_DATA.HUBS.ABUJA}${isCanada ? '' : `\n- 🇺🇸 US Warehouse (Texas): [${OFFICIAL_DATA.HUBS.TEXAS}](${OFFICIAL_DATA.HUBS.TEXAS_MAP_URL})`}
 - Service Tiers: Standard / Consolidated Value Air Cargo (5–10 working days guidance, 10 kg minimum) vs Priority Express Air Courier (3–5 working days guidance, from 0.5 kg / 1 kg minimum). Direct readers to https://ship.countycargo.com/nigeria-shipping-calculator for live dynamic per-kg and volumetric weight quotes (do NOT state disputed static guaranteed flat rates, and NEVER mention discontinued 48-hour express).`;
 
   const existingSample = existingArticles.items

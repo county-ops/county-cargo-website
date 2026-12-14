@@ -15,8 +15,8 @@ import {
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: 'Contact County Cargo | UK & Nigeria Offices & Support',
-  description: 'Get in touch with County Cargo. Reach our logistics support teams in London, Lagos, and Abuja for help with air freight, sea freight, cargo shipping, or custom shipping quotes.',
+  title: 'Contact County Cargo | UK, USA & Nigeria Offices & Support',
+  description: 'Get in touch with County Cargo. Reach our logistics support teams in London, Liverpool, Irving (Texas, USA), Lagos, and Abuja for help with air freight, sea freight, cargo shipping, or custom shipping quotes.',
   alternates: {
     canonical: 'https://countycargo.com/contact',
   },
@@ -84,7 +84,7 @@ export default function ContactPage() {
             <div className="space-y-3 text-center">
               <h2 className="text-3xl font-extrabold text-[#0a2a5e] tracking-tight">Our Offices & Support</h2>
               <p className="text-slate-600 leading-relaxed font-medium">
-                Have a question or want to get a custom quote? Reach out to our teams in Nigeria or the UK.
+                Have a question or want to get a custom quote? Reach out to our teams in Nigeria, the UK, or the United States.
               </p>
             </div>
 
@@ -232,7 +232,7 @@ export default function ContactPage() {
                 {/* US Warehouse */}
                 <div className="space-y-3 pb-5 border-b border-slate-100">
                   <h3 className="font-extrabold text-sm text-blue-600 uppercase tracking-wider flex items-center gap-1.5">
-                    <span>🇺🇸 United States Receiving Warehouse (Texas)</span>
+                    <span>🇺🇸 US Warehouse (Texas)</span>
                   </h3>
                   
                   <div className="flex items-start gap-3.5">
@@ -240,7 +240,7 @@ export default function ContactPage() {
                       <MapPin className="w-4 h-4" />
                     </div>
                     <a 
-                      href="https://www.google.com/maps/search/?api=1&query=500+S+Belt+Line+Rd+Suite+508+Irving+TX+75060" 
+                      href="https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060" 
                       target="_blank" 
                       rel="noopener noreferrer"
                       className="text-slate-600 hover:text-blue-600 transition-colors flex items-center gap-1 text-sm leading-relaxed group/link font-medium"
@@ -248,6 +248,13 @@ export default function ContactPage() {
                       500 S Belt Line Road, Suite 508, Irving, TX 75060, United States
                       <ExternalLink className="w-3.5 h-3.5 opacity-60 group-hover/link:opacity-100 transition-opacity shrink-0" />
                     </a>
+                  </div>
+
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 shrink-0 shadow-sm border border-blue-100">
+                      <Phone className="w-4 h-4" />
+                    </div>
+                    <a href="tel:+12144470334" className="text-slate-600 hover:text-blue-600 transition-colors text-sm font-medium mt-1.5 block">+1 (214) 447-0334</a>
                   </div>
                 </div>
 

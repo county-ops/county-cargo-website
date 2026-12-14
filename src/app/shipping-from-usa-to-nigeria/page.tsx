@@ -658,12 +658,19 @@ export default function ShippingFromUsaToNigeriaPage() {
               {/* Facility & Contact Details */}
               <div className="lg:col-span-6 bg-gray-50 border border-gray-200 rounded-2xl p-6 sm:p-8">
                 <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
-                  <Warehouse className="h-5 w-5 text-primary" /> Irving, Texas Operations Hub
+                  <Warehouse className="h-5 w-5 text-primary" /> 🇺🇸 US Warehouse (Texas)
                 </h3>
                 <div className="space-y-4 text-sm text-gray-700">
                   <div className="p-4 bg-white rounded-xl border border-gray-200">
-                    <strong className="block text-gray-900 mb-1">Warehouse Address:</strong>
-                    <p className="text-gray-600">500 S Belt Line Road, Suite 508, Irving, TX 75060, United States</p>
+                    <strong className="block text-gray-900 mb-1">🇺🇸 US Warehouse (Texas):</strong>
+                    <a
+                      href="https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline font-medium block"
+                    >
+                      500 S Belt Line Road, Suite 508, Irving, TX 75060, United States
+                    </a>
                     <p className="text-xs text-gray-500 mt-1">Open Monday–Friday: 9:00 AM – 5:00 PM</p>
                   </div>
 

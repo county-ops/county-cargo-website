@@ -11,12 +11,12 @@ export const usBarrelsFaqItems = [
   {
     question: 'How do I ship a barrel from the USA to Nigeria with County Cargo?',
     answer:
-      'To ship a barrel from the USA to Nigeria, first contact County Cargo to request an up-to-date quotation based on your barrel size, estimated weight and destination in Nigeria. Our team will provide packing recommendations and detailed instructions for dispatching or sending your prepared barrel to our designated US processing warehouse in Texas. Once received and processed, your barrel is scheduled for shipping to Nigeria.',
+      'To ship a barrel from the USA to Nigeria, first contact County Cargo to request an up-to-date quotation based on your barrel size, estimated weight and destination in Nigeria. Our team will provide packing recommendations and detailed instructions for dispatching or sending your prepared barrel to our US Warehouse (Texas) at 500 S Belt Line Road, Suite 508, Irving, TX 75060, United States. Once received and processed, your barrel is scheduled for shipping to Nigeria.',
   },
   {
     question: 'Can County Cargo collect my barrel anywhere in the USA?',
     answer:
-      'Any local collection or third-party courier pickup across Texas, Georgia, New York, Maryland, Illinois, California, Florida and other US states is arranged on a scheduled basis or handled via domestic freight carriers. Customers can also route their barrels directly to our designated US warehouse following our provided receiving instructions.',
+      'Any local collection or third-party courier pickup across Texas, Georgia, New York, Maryland, Illinois, California, Florida and other US states is arranged on a scheduled basis or handled via domestic freight carriers. Customers can also route their barrels directly to our US Warehouse (Texas) at 500 S Belt Line Road, Suite 508, Irving, TX 75060, United States following our provided receiving instructions.',
   },
   {
     question: 'How much does it cost to ship a barrel from the US to Nigeria?',

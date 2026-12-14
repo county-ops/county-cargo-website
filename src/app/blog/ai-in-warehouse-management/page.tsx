@@ -103,7 +103,18 @@ export default function AiInWarehousePage() {
 
                 <div className="my-12 p-8 bg-gradient-to-br from-slate-900 to-blue-950 text-white rounded-xl shadow-lg" data-aos="fade-up">
                     <h3 className="text-2xl font-bold mb-4 text-primary-foreground">Smart Operations at County Cargo</h3>
-                    <p className="opacity-90">County Cargo operates high-capacity receiving warehouses in Lagos, London, and Houston. At our logistics hubs, digital dimensional scans, automated weight scales, and computer-verified manifests keep our consolidations robust, reliable, and in complete compliance with international aviation regulations.</p>
+                    <p className="opacity-90">
+                        County Cargo operates high-capacity receiving warehouses in Lagos, Abuja, Liverpool, London, and our{' '}
+                        <a
+                            href="https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline hover:text-blue-200"
+                        >
+                            🇺🇸 US Warehouse (Texas) at 500 S Belt Line Road, Suite 508, Irving, TX 75060, United States
+                        </a>
+                        . At our logistics hubs, digital dimensional scans, automated weight scales, and computer-verified manifests keep our consolidations robust, reliable, and in complete compliance with international aviation regulations.
+                    </p>
                     <Button asChild className="mt-6 bg-primary text-white hover:bg-primary/95 border-none font-semibold px-6 py-2.5">
                         <Link href="/about">Discover Our Logistics Hubs <ArrowRight className="ml-2 w-4 h-4" /></Link>
                     </Button>

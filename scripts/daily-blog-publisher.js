@@ -62,7 +62,8 @@ const OFFICIAL_DATA = {
     ABUJA: "Shop HF426, Turai Yar'adua Block, Wuye Ultra Modern Market, Abuja-FCT",
     LIVERPOOL: 'Unit G6, Queens Dock Commercial Centre, 67–83 Norfolk Street, Liverpool, L1 0BG',
     LONDON: 'New Lydenburg Commercial Estate, New Lydenburg Street, Charlton, London, SE7 8NF',
-    TEXAS: 'Suite 508, 500 S Belt Line Rd, Irving, TX 75060, United States',
+    TEXAS: '500 S Belt Line Road, Suite 508, Irving, TX 75060, United States',
+    TEXAS_MAP_URL: 'https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060',
   },
   OFFICIAL_SOURCES: {
     NIGERIA_EXPORTS: [
@@ -519,7 +520,7 @@ OFFICIAL COMPANY HUB NETWORK (GROUND TRUTH):
 - Abuja Hub: ${OFFICIAL_DATA.HUBS.ABUJA}
 - Liverpool Hub: ${OFFICIAL_DATA.HUBS.LIVERPOOL}
 - London Charlton Depot: ${OFFICIAL_DATA.HUBS.LONDON}
-- Texas Warehouse: ${OFFICIAL_DATA.HUBS.TEXAS}
+- 🇺🇸 US Warehouse (Texas): [${OFFICIAL_DATA.HUBS.TEXAS}](${OFFICIAL_DATA.HUBS.TEXAS_MAP_URL})
 - Official Shipping Calculator: ${OFFICIAL_DATA.URLS.CALCULATOR}
 
 ${seoAeoGeoGuidance}

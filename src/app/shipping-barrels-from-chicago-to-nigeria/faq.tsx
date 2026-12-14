@@ -11,12 +11,12 @@ export const chicagoFaqItems = [
   {
     question: 'How do I ship a barrel from Chicago to Nigeria?',
     answer:
-      'To ship a barrel from Chicago to Nigeria, first contact County Cargo to request an up-to-date quotation based on your barrel size, estimated weight and destination in Nigeria. Our team will provide packing recommendations and detailed instructions for dispatching or delivering your prepared barrel to our designated US processing warehouse. Once received and processed, your barrel is scheduled for shipping to Nigeria.',
+      'To ship a barrel from Chicago to Nigeria, first contact County Cargo to request an up-to-date quotation based on your barrel size, estimated weight and destination in Nigeria. Our team will provide packing recommendations and detailed instructions for dispatching or delivering your prepared barrel to our US Warehouse (Texas) at 500 S Belt Line Road, Suite 508, Irving, TX 75060, United States. Once received and processed, your barrel is scheduled for shipping to Nigeria.',
   },
   {
     question: 'Can County Cargo collect my barrel in Chicago?',
     answer:
-      'Any local collection or third-party courier pickup service in Chicago and surrounding Illinois communities is strictly subject to scheduling, location availability and advance confirmation. Alternatively, customers can arrange for their barrel or boxes to be transported directly to our designated US warehouse following our provided receiving instructions.',
+      'Any local collection or third-party courier pickup service in Chicago and surrounding Illinois communities is strictly subject to scheduling, location availability and advance confirmation. Alternatively, customers can arrange for their barrel or boxes to be transported directly to our US Warehouse (Texas) at 500 S Belt Line Road, Suite 508, Irving, TX 75060, United States following our provided receiving instructions.',
   },
   {
     question: 'How much does it cost to ship a barrel to Nigeria?',

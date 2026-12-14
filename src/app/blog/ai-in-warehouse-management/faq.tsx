@@ -26,7 +26,7 @@ const faqItems = [
     },
     {
         question: 'How does County Cargo leverage automated warehousing?',
-        answer: 'County Cargo uses digital scanning, smart load consolidation algorithms, and computerized transit tracking at our Lagos, London, and Houston warehouses to process shipments quickly and securely.'
+        answer: 'County Cargo uses digital scanning, smart load consolidation algorithms, and computerized transit tracking at our Lagos, Abuja, Liverpool, London, and US Warehouse (Texas — 500 S Belt Line Road, Suite 508, Irving, TX 75060, United States) facilities to process shipments quickly and securely.'
     }
 ];
 

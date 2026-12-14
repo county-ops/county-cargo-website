@@ -260,6 +260,34 @@ const organizationSchema = {
       ],
     },
     {
+      '@type': 'LocalBusiness',
+      '@id': 'https://countycargo.com/#texas-branch',
+      name: 'County Cargo US Warehouse (Texas)',
+      parentOrganization: { '@id': 'https://countycargo.com/#organization' },
+      url: 'https://countycargo.com/shipping-from-usa-to-nigeria',
+      telephone: '+12144470334',
+      email: 'info@countycargo.com',
+      image: 'https://countycargo.com/county-logo.png',
+      hasMap:
+        'https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060',
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: '500 S Belt Line Road, Suite 508',
+        addressLocality: 'Irving',
+        addressRegion: 'TX',
+        postalCode: '75060',
+        addressCountry: 'US',
+      },
+      openingHoursSpecification: [
+        {
+          '@type': 'OpeningHoursSpecification',
+          dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+          opens: '09:00',
+          closes: '17:00',
+        },
+      ],
+    },
+    {
       '@type': 'WebSite',
       '@id': 'https://countycargo.com/#website',
       url: 'https://countycargo.com',

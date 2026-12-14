@@ -495,8 +495,15 @@ export default async function BlogPostDynamicPage({ params }: PageProps) {
                 <p className="text-[11px] text-slate-500 mt-0.5">Queens Dock, Liverpool</p>
               </div>
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <p className="font-semibold text-slate-800">🇺🇸 USA Hub</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Irving, Texas</p>
+                <p className="font-semibold text-slate-800">🇺🇸 US Warehouse (Texas)</p>
+                <a
+                  href="https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] text-slate-500 hover:text-blue-600 transition-colors mt-0.5 block leading-snug"
+                >
+                  500 S Belt Line Road, Suite 508, Irving, TX 75060, United States
+                </a>
               </div>
             </div>
           </div>

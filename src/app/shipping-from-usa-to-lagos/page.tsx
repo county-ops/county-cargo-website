@@ -268,10 +268,15 @@ export default function ShippingFromUsaToLagosPage() {
                     </span>
                   </div>
                   <div className="p-3 bg-gray-900/90 rounded-xl border border-gray-700/40">
-                    <span className="font-semibold text-white block mb-1">Texas Dispatch Warehouse:</span>
-                    <p className="text-xs text-gray-400">
-                      500 S Belt Line Road, Suite 508, Irving, TX 75060, United States.
-                    </p>
+                    <span className="font-semibold text-white block mb-1">🇺🇸 US Warehouse (Texas):</span>
+                    <a
+                      href="https://www.google.com/maps/search/?api=1&query=500%20S%20Belt%20Line%20Rd%2C%20Suite%20508%2C%20Irving%2C%20TX%2075060"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-gray-300 hover:text-white hover:underline block"
+                    >
+                      500 S Belt Line Road, Suite 508, Irving, TX 75060, United States
+                    </a>
                     <p className="text-xs text-blue-300 mt-1">Tel: <a href="tel:+12144470334" className="hover:underline">+1 (214) 447-0334</a></p>
                   </div>
                   <Link
