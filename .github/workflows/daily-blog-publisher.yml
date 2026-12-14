@@ -19,11 +19,17 @@ on:
         required: false
         default: ''
 
-  # CRON SCHEDULE TRIGGER (ENABLED):
-  # The 4 hours (08:00, 09:00, 14:00, 15:00 UTC) accommodate both GMT and BST
-  # so articles publish at 09:00 (Slot 1) and 15:00 (Slot 2) Europe/London year-round.
+  # CRON SCHEDULE TRIGGER (ENABLED WITH CATCH-UP WINDOWS):
+  # Offset off :00 to avoid GitHub runner top-of-hour queue congestion.
+  # Covers 09:00 (Slot 1) and 15:00 (Slot 2) Europe/London across GMT & BST,
+  # plus midday/evening catch-up windows if GitHub delays or drops an earlier cron run.
+  # Persistent Firestore slotId reservation guarantees each slot publishes at most once.
   schedule:
-    - cron: '0 8,9,14,15 * * *'
+    - cron: '12 8,9,11,14,15,18,21 * * *'
+
+concurrency:
+  group: daily-county-cargo-blog-publisher
+  cancel-in-progress: false
 
 jobs:
   publish-article:
@@ -35,6 +41,24 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Validate Required GitHub Actions Secrets
+        env:
+          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          MISSING=0
+          if [ -z "$ADMIN_API_KEY" ]; then
+            echo "::error title=Missing ADMIN_API_KEY Secret::Add ADMIN_API_KEY in GitHub Settings -> Secrets and variables -> Actions -> Repository secrets."
+            MISSING=1
+          fi
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error title=Missing OPENAI_API_KEY Secret::Add OPENAI_API_KEY in GitHub Settings -> Secrets and variables -> Actions -> Repository secrets."
+            MISSING=1
+          fi
+          if [ "$MISSING" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Setup Node.js Runtime
         uses: actions/setup-node@v4
@@ -50,6 +74,7 @@ jobs:
           ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SITE_URL: 'https://countycargo.com'
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           SLOT_INPUT="${{ github.event.inputs.slot }}"
           DATE_INPUT="${{ github.event.inputs.target_date }}"
@@ -75,5 +100,6 @@ jobs:
             echo "No newly generated editorial images to commit."
           else
             git commit -m "chore(blog): commit new high-resolution editorial photograph for published guide [skip ci]"
+            git pull --rebase origin main
             git push origin HEAD:main
           fi

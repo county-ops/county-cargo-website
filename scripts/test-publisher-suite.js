@@ -19,6 +19,7 @@ const path = require('path');
 const {
   getLondonTime,
   getScheduledPillar,
+  resolveTargetSlots,
   retrieveOfficialEvidence,
   loadAllExistingArticles,
   researchAndGenerateArticle,
@@ -33,6 +34,7 @@ const {
 } = require('./blog-seo-aeo-geo-engine');
 const {
   generateEveningSeoArticle,
+  resolveEveningTargetDateStr,
 } = require('./daily-evening-canada-usa-publisher');
 
 let testsPassed = 0;
@@ -470,6 +472,106 @@ Drop off at Shop HF426, Turai Yar'adua Block, Wuye Ultra Modern Market in Abuja 
       assert.strictEqual(err.message.includes('hard SEO/AEO/GEO gate'), true);
     }
     assert.strictEqual(threw, true, 'Must reject evening drafts lacking official regulatory links');
+  });
+
+  // TEST CASE 11: Catch-Up Slot Resolution & Upfront Secret Validation for Delayed Cron Runs
+  console.log('\n--- Test Case 11: Delayed GitHub Cron Catch-Up & Upfront Secret Checks ---');
+
+  await runAsyncTest('publishDailyArticle fails fast on missing secrets even outside 09:00/15:00 hours', async () => {
+    const savedAdmin = process.env.ADMIN_API_KEY;
+    const savedOpenAi = process.env.OPENAI_API_KEY;
+    delete process.env.ADMIN_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+
+    let threw = false;
+    try {
+      await publishDailyArticle({
+        date: '2026-12-13T23:34:35Z',
+        apiKey: '',
+        openaiApiKey: '',
+      });
+    } catch (err) {
+      threw = true;
+      assert.strictEqual(err.message.includes('ADMIN_API_KEY is required'), true);
+    } finally {
+      if (savedAdmin !== undefined) process.env.ADMIN_API_KEY = savedAdmin;
+      if (savedOpenAi !== undefined) process.env.OPENAI_API_KEY = savedOpenAi;
+    }
+    assert.strictEqual(threw, true, 'Missing secrets must throw immediately instead of silently skipping');
+  });
+
+  runTest('resolveTargetSlots catches up delayed morning and afternoon slots without duplicating published slots', () => {
+    // 11:45 UTC (delayed 09:00 cron): should queue slot1
+    const midDay = resolveTargetSlots({
+      targetDate: new Date('2026-12-14T11:45:00Z'),
+      existingSlotIds: new Set(),
+    });
+    assert.strictEqual(midDay.dueTasks.length, 1);
+    assert.strictEqual(midDay.dueTasks[0].slotId, '2026-12-14-slot1');
+
+    // 23:34 UTC (delayed afternoon/evening cron when neither slot ran): should queue both slot1 and slot2
+    const lateNightBoth = resolveTargetSlots({
+      targetDate: new Date('2026-12-13T23:34:35Z'),
+      existingSlotIds: new Set(),
+    });
+    assert.strictEqual(lateNightBoth.dueTasks.length, 2);
+    assert.strictEqual(lateNightBoth.dueTasks[0].slotId, '2026-12-13-slot1');
+    assert.strictEqual(lateNightBoth.dueTasks[1].slotId, '2026-12-13-slot2');
+
+    // 23:34 UTC when slot1 already published: should queue only slot2
+    const lateNightSlot2Only = resolveTargetSlots({
+      targetDate: new Date('2026-12-13T23:34:35Z'),
+      existingSlotIds: new Set(['2026-12-13-slot1']),
+    });
+    assert.strictEqual(lateNightSlot2Only.dueTasks.length, 1);
+    assert.strictEqual(lateNightSlot2Only.dueTasks[0].slotId, '2026-12-13-slot2');
+
+    // 06:58 UTC (overnight delayed cron from yesterday): catches up yesterday if missing, skips if yesterday done
+    const overnightCatchup = resolveTargetSlots({
+      targetDate: new Date('2026-12-14T06:58:00Z'),
+      existingSlotIds: new Set(['2026-12-13-slot1']),
+      allowYesterdayCatchup: true,
+    });
+    assert.strictEqual(overnightCatchup.caughtUpFromYesterday, true);
+    assert.strictEqual(overnightCatchup.dueTasks.length, 1);
+    assert.strictEqual(overnightCatchup.dueTasks[0].slotId, '2026-12-13-slot2');
+
+    const overnightAllDone = resolveTargetSlots({
+      targetDate: new Date('2026-12-14T06:58:00Z'),
+      existingSlotIds: new Set(['2026-12-13-slot1', '2026-12-13-slot2']),
+      allowYesterdayCatchup: true,
+    });
+    assert.strictEqual(overnightAllDone.dueTasks.length, 0);
+    assert.strictEqual(overnightAllDone.alreadyPublished, false);
+  });
+
+  runTest('resolveEveningTargetDateStr catches up yesterday on overnight-delayed schedule runs before 18:00 London', () => {
+    const delayedOvernight = resolveEveningTargetDateStr({
+      targetDate: new Date('2026-12-14T08:41:01Z'),
+      isScheduledRun: true,
+      routesToRun: ['canada', 'usa'],
+      existingSlotIds: new Set(),
+    });
+    assert.strictEqual(delayedOvernight.skipped, false);
+    assert.strictEqual(delayedOvernight.caughtUpFromYesterday, true);
+    assert.strictEqual(delayedOvernight.dateStr, '2026-12-13');
+
+    const alreadyCaughtUp = resolveEveningTargetDateStr({
+      targetDate: new Date('2026-12-14T08:41:01Z'),
+      isScheduledRun: true,
+      routesToRun: ['canada', 'usa'],
+      existingSlotIds: new Set(['2026-12-13-evening-canada', '2026-12-13-evening-usa']),
+    });
+    assert.strictEqual(alreadyCaughtUp.skipped, true);
+
+    const normalEvening = resolveEveningTargetDateStr({
+      targetDate: new Date('2026-12-14T19:40:00Z'),
+      isScheduledRun: true,
+      routesToRun: ['canada', 'usa'],
+      existingSlotIds: new Set(['2026-12-13-evening-canada', '2026-12-13-evening-usa']),
+    });
+    assert.strictEqual(normalEvening.skipped, false);
+    assert.strictEqual(normalEvening.dateStr, '2026-12-14');
   });
 
   console.log('\n====================================================');

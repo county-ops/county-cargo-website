@@ -596,28 +596,109 @@ async function publishSingleEveningRoute({
   };
 }
 
+/**
+ * Resolve target evening publication date, handling overnight GitHub Actions cron delays
+ * (e.g. a 19:30 UTC schedule delayed by GitHub runners until 08:41 UTC the following morning).
+ */
+function resolveEveningTargetDateStr({
+  targetDate = new Date(),
+  explicitDate = null,
+  isScheduledRun = false,
+  routesToRun = ['canada', 'usa'],
+  existingSlotIds = new Set(),
+}) {
+  if (explicitDate && /^\d{4}-\d{2}-\d{2}$/.test(explicitDate)) {
+    return { dateStr: explicitDate, skipped: false };
+  }
+
+  const london = getLondonTime(targetDate);
+
+  // If triggered by GitHub's `schedule` event before 18:00 London time, it is an overnight-delayed
+  // run from the previous evening's 19:30 UTC schedule. Catch up yesterday's unpublished evening slots
+  // instead of consuming today's evening slots early.
+  if (isScheduledRun && london.hour < 18) {
+    const yesterdayLondon = getLondonTime(new Date(targetDate.getTime() - 86400000));
+    const yesterdayMissing = routesToRun.some(
+      (routeType) => !existingSlotIds.has(`${yesterdayLondon.dateStr}-evening-${routeType}`)
+    );
+    if (yesterdayMissing) {
+      return {
+        dateStr: yesterdayLondon.dateStr,
+        skipped: false,
+        caughtUpFromYesterday: true,
+      };
+    }
+    return {
+      dateStr: london.dateStr,
+      skipped: true,
+      reason: `Yesterday's evening slots (${yesterdayLondon.dateStr}) are already published and current London time (${london.hour
+        .toString()
+        .padStart(2, '0')}:${london.minute
+        .toString()
+        .padStart(2, '0')}) is before today's 18:00 evening window`,
+    };
+  }
+
+  return { dateStr: london.dateStr, skipped: false };
+}
+
 async function publishDailyEveningBlogs(options = {}) {
   const fetchFn = options.fetchFn || makeRequest;
-  const targetDate = options.date ? new Date(options.date) : new Date();
+  const targetDate = options.date && !/^\d{4}-\d{2}-\d{2}$/.test(options.date) ? new Date(options.date) : new Date();
   const baseUrl = options.baseUrl || process.env.SITE_URL || 'https://countycargo.com';
   const apiKey = options.apiKey || process.env.ADMIN_API_KEY;
   const openaiApiKey = options.openaiApiKey || process.env.OPENAI_API_KEY;
   const routeOption = (options.route || 'both').toLowerCase();
   const force = Boolean(options.force);
+  const isScheduledRun =
+    options.scheduledRun !== undefined
+      ? Boolean(options.scheduledRun)
+      : process.env.GITHUB_EVENT_NAME === 'schedule';
 
-  if (!apiKey) throw new Error('ADMIN_API_KEY is required.');
-  if (!openaiApiKey) throw new Error('OPENAI_API_KEY is required.');
-
-  const london = getLondonTime(targetDate);
-  const dateStr = options.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date) ? options.date : london.dateStr;
-
-  console.log(`[EveningPublisher] Starting daily evening run for ${dateStr} (route=${routeOption})...`);
-  const existing = await loadAllExistingArticles(baseUrl, apiKey, fetchFn);
-  const excludedNigerianCities = new Set();
+  if (!apiKey) {
+    throw new Error(
+      'Publication aborted: ADMIN_API_KEY is required. Configure ADMIN_API_KEY under GitHub Repository Settings -> Secrets and variables -> Actions -> Repository secrets.'
+    );
+  }
+  if (!openaiApiKey) {
+    throw new Error(
+      'Publication aborted: OPENAI_API_KEY is required. Configure OPENAI_API_KEY under GitHub Repository Settings -> Secrets and variables -> Actions -> Repository secrets.'
+    );
+  }
 
   const routesToRun =
     routeOption === 'canada' ? ['canada'] : routeOption === 'usa' ? ['usa'] : ['canada', 'usa'];
 
+  const existing = await loadAllExistingArticles(baseUrl, apiKey, fetchFn);
+  const dateResolution = resolveEveningTargetDateStr({
+    targetDate,
+    explicitDate: options.date,
+    isScheduledRun,
+    routesToRun,
+    existingSlotIds: existing.slotIds,
+  });
+
+  if (dateResolution.skipped) {
+    console.log(`[EveningPublisher] ℹ️ ${dateResolution.reason}. Skipping.`);
+    return {
+      success: true,
+      skipped: true,
+      date: dateResolution.dateStr,
+      reason: dateResolution.reason,
+      results: [],
+    };
+  }
+
+  const dateStr = dateResolution.dateStr;
+  if (dateResolution.caughtUpFromYesterday) {
+    console.log(
+      `[EveningPublisher] Overnight cron delay detected; catching up yesterday's evening slots for ${dateStr} (route=${routeOption})...`
+    );
+  } else {
+    console.log(`[EveningPublisher] Starting daily evening run for ${dateStr} (route=${routeOption})...`);
+  }
+
+  const excludedNigerianCities = new Set();
   const results = [];
   for (const routeType of routesToRun) {
     const res = await publishSingleEveningRoute({
@@ -664,6 +745,7 @@ module.exports = {
   US_CITIES,
   AUDIENCE_SEGMENTS,
   selectFreshRouteAssignment,
+  resolveEveningTargetDateStr,
   generateEveningSeoArticle,
   publishSingleEveningRoute,
   publishDailyEveningBlogs,

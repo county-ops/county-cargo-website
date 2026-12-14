@@ -2,8 +2,9 @@ name: Daily Evening Nigeria to Canada & USA SEO Blog Publisher
 
 on:
   schedule:
-    # Runs automatically every evening at 19:30 UTC (7:30 PM GMT / 8:30 PM BST Europe/London)
-    - cron: '30 19 * * *'
+    # Runs automatically every evening at 19:35 UTC with 21:35 & 23:35 UTC catch-up windows.
+    # Atomic Firestore slotId reservation guarantees each route publishes at most once per day.
+    - cron: '35 19,21,23 * * *'
 
   workflow_dispatch:
     inputs:
@@ -21,6 +22,10 @@ on:
         required: false
         default: ''
 
+concurrency:
+  group: daily-evening-canada-usa-blog-publisher
+  cancel-in-progress: false
+
 jobs:
   publish-evening-seo-blogs:
     name: Publish Daily Evening Canada & USA Cargo Guides
@@ -31,6 +36,24 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Validate Required GitHub Actions Secrets
+        env:
+          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          MISSING=0
+          if [ -z "$ADMIN_API_KEY" ]; then
+            echo "::error title=Missing ADMIN_API_KEY Secret::Add ADMIN_API_KEY in GitHub Settings -> Secrets and variables -> Actions -> Repository secrets."
+            MISSING=1
+          fi
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error title=Missing OPENAI_API_KEY Secret::Add OPENAI_API_KEY in GitHub Settings -> Secrets and variables -> Actions -> Repository secrets."
+            MISSING=1
+          fi
+          if [ "$MISSING" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Setup Node.js Runtime
         uses: actions/setup-node@v4
@@ -46,6 +69,7 @@ jobs:
           ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SITE_URL: 'https://countycargo.com'
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           ROUTE_INPUT="${{ github.event.inputs.route }}"
           if [ -z "$ROUTE_INPUT" ]; then

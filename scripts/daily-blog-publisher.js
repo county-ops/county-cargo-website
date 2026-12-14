@@ -744,68 +744,156 @@ function cleanSlug(text) {
 }
 
 /**
- * Main Publishing Routine
+ * Parse a target date input safely: plain YYYY-MM-DD strings are anchored at 12:00 UTC
+ * so Europe/London timezone conversion always stays on that calendar date across GMT/BST.
  */
-async function publishDailyArticle(options = {}) {
-  const fetchFn = options.fetchFn || makeRequest;
-  const targetDate = options.date ? new Date(options.date) : new Date();
-  const baseUrl = options.baseUrl || process.env.SITE_URL || 'https://countycargo.com';
-  const apiKey = options.apiKey || process.env.ADMIN_API_KEY;
-  const openaiApiKey = options.openaiApiKey || process.env.OPENAI_API_KEY;
-
-  const london = getLondonTime(targetDate);
-  console.log(`[Publisher] Target Date: ${london.dateStr} (${london.dayName}) | London Time: ${london.hour.toString().padStart(2, '0')}:${london.minute.toString().padStart(2, '0')} Europe/London`);
-
-  // Enforce scheduled hours: 09:00 (Slot 1) and 15:00 (Slot 2) in Europe/London
-  let requestedSlot = options.slot ? parseInt(options.slot, 10) : null;
-  if (!requestedSlot && !options.force) {
-    if (london.hour === 9) {
-      requestedSlot = 1;
-    } else if (london.hour === 15) {
-      requestedSlot = 2;
-    } else {
-      console.log(`[Publisher] Current London time is ${london.hour}:00. Scheduled publishing slots are 09:00 (Slot 1) and 15:00 (Slot 2) Europe/London. Skipping.`);
-      return { success: true, skipped: true, reason: `Outside publishing hours (current London hour: ${london.hour})` };
-    }
+function parseTargetDateInput(dateInput) {
+  if (!dateInput) return new Date();
+  if (dateInput instanceof Date) return dateInput;
+  const str = String(dateInput).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return new Date(`${str}T12:00:00Z`);
   }
+  return new Date(str);
+}
 
-  const slot = requestedSlot || 1;
-  const pillarInfo = getScheduledPillar(targetDate);
-  const slotId = `${london.dateStr}-slot${slot}`;
+/**
+ * Resolve which publishing slot(s) are due to run, supporting catch-up when GitHub Actions
+ * delays scheduled cron triggers past the exact 09:00 or 15:00 Europe/London hour.
+ */
+function resolveTargetSlots({
+  targetDate = new Date(),
+  requestedSlot = null,
+  force = false,
+  existingSlotIds = new Set(),
+  allowYesterdayCatchup = true,
+}) {
+  const london = getLondonTime(targetDate);
 
-  console.log(`[Publisher] Persistent Slot ID: "${slotId}"`);
-  console.log(`[Publisher] Active Rotation: "${pillarInfo.pillar}" (Week #${pillarInfo.weekIndex}, ${pillarInfo.dayName}) | Slot ${slot}`);
-
-  // 1. Load complete existing catalogue (STOP publication if this fails)
-  console.log(`[Publisher] Loading complete article catalogue to prevent duplicates...`);
-  const existing = await loadAllExistingArticles(baseUrl, apiKey, fetchFn);
-
-  // 2. Persistent Date-and-Slot Check: Ensure rerunning a successful slot cannot publish another article
-  if (existing.slotIds.has(slotId)) {
-    const existingPost = existing.items.find((i) => i.slotId === slotId);
-    const existingUrl = existingPost ? `${baseUrl}${existingPost.url}` : `${baseUrl}/blog`;
-    console.log(`[Publisher] ℹ️ Persistent Slot ID "${slotId}" has already been published. Rerunning this slot is prevented. Skipping.`);
+  // 1. Explicit slot requested (e.g. --slot=1 or --slot=2)
+  if (requestedSlot === 1 || requestedSlot === 2) {
+    const slotId = `${london.dateStr}-slot${requestedSlot}`;
+    if (!force && existingSlotIds.has(slotId)) {
+      return {
+        dueTasks: [],
+        alreadyPublished: true,
+        slotId,
+        reason: 'Slot already published',
+      };
+    }
     return {
-      success: true,
-      skipped: true,
-      slotId,
-      reason: 'Slot already published',
-      postUrl: existingUrl,
+      dueTasks: [{ targetDate, dateStr: london.dateStr, slot: requestedSlot, slotId }],
+      alreadyPublished: false,
     };
   }
 
-  // 3. Live Official-Source Retrieval (STOP publication if this fails)
+  // 2. Forced run without explicit slot: pick afternoon slot if >= 15:00 London, else morning slot
+  if (force) {
+    const inferredSlot = london.hour >= 15 ? 2 : 1;
+    const slotId = `${london.dateStr}-slot${inferredSlot}`;
+    return {
+      dueTasks: [{ targetDate, dateStr: london.dateStr, slot: inferredSlot, slotId }],
+      alreadyPublished: false,
+    };
+  }
+
+  // 3. Automated / scheduled catch-up mode:
+  //    - Slot 1 is due any time on or after 09:00 Europe/London if not yet published today.
+  //    - Slot 2 is due any time on or after 15:00 Europe/London if not yet published today.
+  //    - Before 09:00 Europe/London, check whether an overnight-delayed cron left yesterday's
+  //      slots unpublished (bounded strictly to yesterday and never before ANCHOR_DATE_STR).
+  if (london.hour < 9) {
+    if (allowYesterdayCatchup) {
+      const yesterdayDate = new Date(targetDate.getTime() - 86400000);
+      const yesterdayLondon = getLondonTime(yesterdayDate);
+      if (yesterdayLondon.dateStr >= ANCHOR_DATE_STR) {
+        const yesterdayTasks = [];
+        for (const s of [1, 2]) {
+          const ySlotId = `${yesterdayLondon.dateStr}-slot${s}`;
+          if (!existingSlotIds.has(ySlotId)) {
+            yesterdayTasks.push({
+              targetDate: yesterdayDate,
+              dateStr: yesterdayLondon.dateStr,
+              slot: s,
+              slotId: ySlotId,
+            });
+          }
+        }
+        if (yesterdayTasks.length > 0) {
+          return {
+            dueTasks: yesterdayTasks,
+            alreadyPublished: false,
+            caughtUpFromYesterday: true,
+          };
+        }
+      }
+    }
+
+    return {
+      dueTasks: [],
+      alreadyPublished: false,
+      reason: `Before 09:00 Europe/London publishing window (current London time: ${london.hour
+        .toString()
+        .padStart(2, '0')}:${london.minute.toString().padStart(2, '0')})`,
+    };
+  }
+
+  const candidateSlots = london.hour >= 15 ? [1, 2] : [1];
+  const dueTasks = [];
+  for (const s of candidateSlots) {
+    const slotId = `${london.dateStr}-slot${s}`;
+    if (!existingSlotIds.has(slotId)) {
+      dueTasks.push({ targetDate, dateStr: london.dateStr, slot: s, slotId });
+    }
+  }
+
+  if (dueTasks.length === 0) {
+    const latestCheckedSlotId = `${london.dateStr}-slot${candidateSlots[candidateSlots.length - 1]}`;
+    return {
+      dueTasks: [],
+      alreadyPublished: true,
+      slotId: latestCheckedSlotId,
+      reason: 'Slot already published',
+    };
+  }
+
+  return {
+    dueTasks,
+    alreadyPublished: false,
+  };
+}
+
+/**
+ * Publish a single resolved daily slot task and update the in-memory catalogue.
+ */
+async function publishSingleDailySlotTask({
+  task,
+  existing,
+  baseUrl,
+  apiKey,
+  openaiApiKey,
+  fetchFn,
+}) {
+  const { targetDate, dateStr, slot, slotId } = task;
+  const pillarInfo = getScheduledPillar(targetDate);
+
+  console.log(`[Publisher] Persistent Slot ID: "${slotId}"`);
+  console.log(
+    `[Publisher] Active Rotation: "${pillarInfo.pillar}" (Week #${pillarInfo.weekIndex}, ${pillarInfo.dayName}) | Slot ${slot}`
+  );
+
+  // 1. Live Official-Source Retrieval (STOP publication if this fails)
   console.log(`[Publisher] Performing live official-source retrieval...`);
   const retrievedEvidence = await retrieveOfficialEvidence(pillarInfo, fetchFn);
 
-  // 3b. Competitive Industry Benchmarking (graceful if competitor blocks bots)
+  // 1b. Competitive Industry Benchmarking (graceful if competitor blocks bots)
   console.log(`[Publisher] Benchmarking industry competitors for "${pillarInfo.pillar}"...`);
   const industryBrief = await retrieveIndustryBenchmarks(pillarInfo.pillar, fetchFn);
   console.log(
     `[Publisher] Industry benchmark scan complete (${industryBrief.liveSuccessCount}/${industryBrief.benchmarks.length} live fetched).`
   );
 
-  // 4. Generate fresh, original article with duplicate comparison & regeneration
+  // 2. Generate fresh, original article with duplicate comparison & regeneration
   console.log(`[Publisher] Generating fresh article with OpenAI and comparing against complete catalogue...`);
   let articleData = null;
   const rejectedTitles = [];
@@ -832,7 +920,9 @@ async function publishDailyArticle(options = {}) {
     const isDuplicateTitle = existing.titles.has(titleNorm);
 
     if (isDuplicateSlug || isDuplicateTitle) {
-      console.warn(`[Publisher] ⚠️ Attempt ${attempt}: Topic duplicate detected in catalogue for "${candidate.title}" (Slug: ${slug}). Regenerating fresh topic...`);
+      console.warn(
+        `[Publisher] ⚠️ Attempt ${attempt}: Topic duplicate detected in catalogue for "${candidate.title}" (Slug: ${slug}). Regenerating fresh topic...`
+      );
       rejectedTitles.push(candidate.title);
       continue;
     }
@@ -844,10 +934,12 @@ async function publishDailyArticle(options = {}) {
   }
 
   if (!articleData) {
-    throw new Error(`Publication aborted: Could not generate a unique topic after ${maxAttempts} attempts against the complete article catalogue.`);
+    throw new Error(
+      `Publication aborted: Could not generate a unique topic after ${maxAttempts} attempts against the complete article catalogue.`
+    );
   }
 
-  // 5. Resolve a guaranteed unique, high-resolution, route-specific editorial photograph
+  // 3. Resolve a guaranteed unique, high-resolution, route-specific editorial photograph
   const outputImagesDir = path.resolve(__dirname, '../public/images/blog');
   const resolvedImage = await resolveBlogImage({
     article: articleData,
@@ -864,20 +956,18 @@ async function publishDailyArticle(options = {}) {
 
   // Verify that blacklisted generic illustrations are NEVER used
   if (BLACKLISTED_IMAGES.has(resolvedImage.url)) {
-    throw new Error(`[Publisher] Publication aborted: Generic illustration "${resolvedImage.url}" is banned under editorial photography standards.`);
+    throw new Error(
+      `[Publisher] Publication aborted: Generic illustration "${resolvedImage.url}" is banned under editorial photography standards.`
+    );
   }
 
-  // 6. Authenticate and Publish via POST /api/admin/posts
-  if (!apiKey) {
-    throw new Error('Publication aborted: ADMIN_API_KEY is required to publish articles to Firestore.');
-  }
-
+  // 4. Authenticate and Publish via POST /api/admin/posts
   const payload = JSON.stringify({
     title: articleData.title,
     slug: articleData.slug,
     category: pillarInfo.category,
     author: 'County Cargo Logistics Research Desk',
-    publicationDate: london.dateStr,
+    publicationDate: dateStr,
     tags: articleData.tags || ['County Cargo', pillarInfo.pillar, 'Shipping Guide'],
     description: articleData.description,
     image: resolvedImage.url,
@@ -886,7 +976,9 @@ async function publishDailyArticle(options = {}) {
     slotId: slotId,
   });
 
-  console.log(`[Publisher] Publishing unique article "${articleData.title}" (Slot: ${slotId}) to ${baseUrl}/api/admin/posts...`);
+  console.log(
+    `[Publisher] Publishing unique article "${articleData.title}" (Slot: ${slotId}) to ${baseUrl}/api/admin/posts...`
+  );
   const publishRes = await fetchFn(
     `${baseUrl}/api/admin/posts`,
     {
@@ -904,17 +996,37 @@ async function publishDailyArticle(options = {}) {
   try {
     publishResult = JSON.parse(publishRes.body);
   } catch (err) {
-    throw new Error(`Failed to parse publishing response (HTTP ${publishRes ? publishRes.statusCode : 'no response'}): ${publishRes ? publishRes.body : ''}`);
+    throw new Error(
+      `Failed to parse publishing response (HTTP ${publishRes ? publishRes.statusCode : 'no response'}): ${
+        publishRes ? publishRes.body : ''
+      }`
+    );
   }
 
   if (!publishResult.success) {
-    throw new Error(`Firestore publication failed (HTTP ${publishRes.statusCode}): ${publishResult.error || 'Unknown error'}`);
+    throw new Error(
+      `Firestore publication failed (HTTP ${publishRes.statusCode}): ${publishResult.error || 'Unknown error'}`
+    );
   }
+
+  // Update in-memory catalogue so subsequent catch-up slots in the same run never reuse slug, title, or image
+  existing.slugs.add(articleData.slug);
+  existing.titles.add(articleData.title.trim().toLowerCase());
+  existing.slotIds.add(slotId);
+  existing.usedImages.add(resolvedImage.url);
+  existing.items.unshift({
+    title: articleData.title,
+    slug: articleData.slug,
+    url: `/blog/${articleData.slug}`,
+    slotId,
+    image: resolvedImage.url,
+    isCustom: true,
+  });
 
   const postUrl = `${baseUrl}/blog/${articleData.slug}`;
   console.log(`[Publisher] ✅ Article published successfully! Target URL: ${postUrl}`);
 
-  // 6. Strict Live Verification: Verify rendered article title AND rendered body content
+  // 5. Strict Live Verification: Verify rendered article title AND rendered body content
   await new Promise((r) => setTimeout(r, 2000));
 
   const paragraphs = articleData.content
@@ -934,6 +1046,109 @@ async function publishDailyArticle(options = {}) {
     pillar: pillarInfo.pillar,
     slot,
     slotId,
+  };
+}
+
+/**
+ * Main Publishing Routine
+ */
+async function publishDailyArticle(options = {}) {
+  const fetchFn = options.fetchFn || makeRequest;
+  const targetDate = parseTargetDateInput(options.date);
+  const baseUrl = options.baseUrl || process.env.SITE_URL || 'https://countycargo.com';
+  const apiKey = options.apiKey || process.env.ADMIN_API_KEY;
+  const openaiApiKey = options.openaiApiKey || process.env.OPENAI_API_KEY;
+
+  // Validate required secrets upfront so misconfigured GitHub Actions secrets fail immediately
+  // instead of silently skipping when cron triggers are delayed outside exact hours.
+  if (!apiKey) {
+    throw new Error(
+      'Publication aborted: ADMIN_API_KEY is required. Configure ADMIN_API_KEY under GitHub Repository Settings -> Secrets and variables -> Actions -> Repository secrets.'
+    );
+  }
+  if (!openaiApiKey) {
+    throw new Error(
+      'Publication aborted: OPENAI_API_KEY is required. Configure OPENAI_API_KEY under GitHub Repository Settings -> Secrets and variables -> Actions -> Repository secrets.'
+    );
+  }
+
+  const london = getLondonTime(targetDate);
+  console.log(
+    `[Publisher] Target Date: ${london.dateStr} (${london.dayName}) | London Time: ${london.hour
+      .toString()
+      .padStart(2, '0')}:${london.minute.toString().padStart(2, '0')} Europe/London`
+  );
+
+  // 1. Load complete existing catalogue upfront (verifies API auth + Firestore connectivity, and provides existing slotIds)
+  console.log(`[Publisher] Loading complete article catalogue to check published slots and prevent duplicates...`);
+  const existing = await loadAllExistingArticles(baseUrl, apiKey, fetchFn);
+
+  // 2. Resolve due slot(s), catching up on delayed cron runs without allowing duplicate slots
+  const requestedSlot = options.slot ? parseInt(options.slot, 10) : null;
+  const resolution = resolveTargetSlots({
+    targetDate,
+    requestedSlot,
+    force: Boolean(options.force),
+    existingSlotIds: existing.slotIds,
+    allowYesterdayCatchup: options.allowYesterdayCatchup !== false && !options.date,
+  });
+
+  if (resolution.dueTasks.length === 0) {
+    if (resolution.alreadyPublished) {
+      const existingPost = existing.items.find((i) => i.slotId === resolution.slotId);
+      const existingUrl = existingPost ? `${baseUrl}${existingPost.url}` : `${baseUrl}/blog`;
+      console.log(
+        `[Publisher] ℹ️ Persistent Slot ID "${resolution.slotId}" has already been published. Rerunning this slot is prevented. Skipping.`
+      );
+      return {
+        success: true,
+        skipped: true,
+        slotId: resolution.slotId,
+        reason: resolution.reason,
+        postUrl: existingUrl,
+      };
+    }
+
+    console.log(`[Publisher] ${resolution.reason}. Skipping.`);
+    return {
+      success: true,
+      skipped: true,
+      reason: resolution.reason,
+    };
+  }
+
+  if (resolution.caughtUpFromYesterday) {
+    console.log(
+      `[Publisher] Catching up ${resolution.dueTasks.length} delayed slot(s) from yesterday (${resolution.dueTasks
+        .map((t) => t.slotId)
+        .join(', ')})...`
+    );
+  } else if (resolution.dueTasks.length > 1) {
+    console.log(
+      `[Publisher] Catching up ${resolution.dueTasks.length} due slots for ${london.dateStr} (${resolution.dueTasks
+        .map((t) => t.slotId)
+        .join(', ')})...`
+    );
+  }
+
+  const results = [];
+  for (const task of resolution.dueTasks) {
+    const published = await publishSingleDailySlotTask({
+      task,
+      existing,
+      baseUrl,
+      apiKey,
+      openaiApiKey,
+      fetchFn,
+    });
+    results.push(published);
+  }
+
+  const lastPublished = results[results.length - 1];
+  return {
+    ...lastPublished,
+    publishedCount: results.length,
+    results,
   };
 }
 
@@ -962,6 +1177,8 @@ if (require.main === module) {
 module.exports = {
   getLondonTime,
   getScheduledPillar,
+  parseTargetDateInput,
+  resolveTargetSlots,
   retrieveOfficialEvidence,
   loadAllExistingArticles,
   researchAndGenerateArticle,
